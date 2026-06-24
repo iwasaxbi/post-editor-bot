@@ -1,6 +1,6 @@
 from helper.helper_func import *
 from pyrogram import Client, filters
-from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
+from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 from pyrogram.errors import FloodWait
 import humanize
 from config import MSG_EFFECT, OWNER_ID
@@ -231,22 +231,23 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # 9. PERFECT LOOK WITH ABOUT FUNCTIONALITY
+    # 9. FIXED IMAGE LOAD AND CLEAN BLOCKQUOTE LAYOUT
     else:
         buttons = [
             [
-                InlineKeyboardButton("• ᴀʙᴏᴜᴛ •", callback_data="about")
+                InlineKeyboardButton("• ᴀʙᴏᴜᴛ •", callback_data="custom_about")
             ]
         ]
         if user_id in client.admins:
             buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ᴘᴀɴᴇʟ ⛩️", callback_data="settings")])
 
-        # High-speed direct link of your requested Pinterest image
-        photo = "https://telegra.ph/file/0c997970d4f3e7920da64.jpg" 
+        # High quality imgur clean mirror for stable pyrogram parsing
+        photo = "https://i.imgur.com/vHqC5Yh.jpeg" 
         
+        # Perfect spacing parser friendly clean look
         start_caption = (
             f"ʜᴇʟʟᴏ {message.from_user.mention} 🍷🍂,\n"
-            f"<blockquote>      ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.      </blockquote>\n\n"
+            f"<blockquote>ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.</blockquote>\n\n"
             f"<blockquote>“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.</blockquote>\n\n"
             f"<blockquote>— ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ) 🥂</blockquote>"
         )
@@ -267,6 +268,47 @@ async def start_command(client: Client, message: Message):
                 reply_markup=InlineKeyboardMarkup(buttons)
             )
         return
+
+#===============================================================#
+# 10. HIGH QUALITY CUSTOM ANIME STYLE ABOUT HANDLER
+#===============================================================#
+
+@Client.on_callback_query(filters.regex('^custom_about$'))
+async def custom_about_callback(client: Client, callback_query: CallbackQuery):
+    about_text = (
+        "⛩️ **ᴀxʙɪ ꜰɪʟᴇ ꜱᴛᴏʀᴇ ɴᴇᴛᴡᴏʀᴋ** ⛩️\n\n"
+        "<blockquote>◈ **ʙᴏᴛ ɴᴀᴍᴇ:** ᴊᴜꜱᴛꜰɪʟᴇꜱ\n"
+        "◈ **ᴄʀᴇᴀᴛᴏʀ:** [ᴀxʙɪ](https://t.me/GetoPro)\n"
+        "◈ **ʟᴀɴɢᴜᴀɢᴇ:** ᴘʏᴛʜᴏɴ 3\n"
+        "◈ **ꜰʀᴀᴍᴇᴡᴏʀᴋ:** ᴘʏʀᴏɢʀᴀᴍ ᴀꜱʏɴᴄ</blockquote>\n\n"
+        "✨ *“🌌 ɪɴ ᴛʜɪꜱ ᴠᴀꜱᴛ ᴜɴɪᴠᴇʀꜱᴇ ᴏꜰ ᴄᴏᴘʏʀɪɢʜᴛ ꜱᴛʀɪᴋᴇꜱ, ᴡᴇ ꜱᴛᴀɴᴅ ᴀꜱ ʏᴏᴜʀ ᴜʟᴛɪᴍᴀᴛᴇ ꜱʜɪᴇʟᴅ!”*\n\n"
+        "🤖 **Features:** Secured links, zero data leaks, instant distribution, and infinite storage capacity."
+    )
+    
+    await callback_query.message.edit_caption(
+        caption=about_text,
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("• ʙᴀᴄᴋ •", callback_data="custom_back")]
+        ])
+    )
+
+@Client.on_callback_query(filters.regex('^custom_back$'))
+async def custom_back_callback(client: Client, callback_query: CallbackQuery):
+    start_caption = (
+        f"ʜᴇʟʟᴏ {callback_query.from_user.mention} 🍷🍂,\n"
+        f"<blockquote>ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.</blockquote>\n\n"
+        f"<blockquote>“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.</blockquote>\n\n"
+        f"<blockquote>— ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ) 🥂</blockquote>"
+    )
+    
+    buttons = [[InlineKeyboardButton("• ᴀʙᴏᴜᴛ •", callback_data="custom_about")]]
+    if callback_query.from_user.id in client.admins:
+        buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ᴘᴀɴᴇʟ ⛩️", callback_data="settings")])
+
+    await callback_query.message.edit_caption(
+        caption=start_caption,
+        reply_markup=InlineKeyboardMarkup(buttons)
+    )
 
 #===============================================================#
 

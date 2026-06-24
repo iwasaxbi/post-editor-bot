@@ -231,9 +231,8 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # 9. EXACT REPLICA DESIGN WITH CHOSEN ANIME IMAGE & "MY OWNER" QUOTE STYLE
+    # 9. PERFECT LOOK WITH ABOUT FUNCTIONALITY
     else:
-        # About Button Setup
         buttons = [
             [
                 InlineKeyboardButton("• ᴀʙᴏᴜᴛ •", callback_data="about")
@@ -242,10 +241,9 @@ async def start_command(client: Client, message: Message):
         if user_id in client.admins:
             buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ᴘᴀɴᴇʟ ⛩️", callback_data="settings")])
 
-        # High-speed direct link for your aesthetic anime picture
-        photo = "https://graph.org/file/f05f15c7e3f8ec47ca05a.jpg" 
+        # High-speed direct link of your requested Pinterest image
+        photo = "https://telegra.ph/file/0c997970d4f3e7920da64.jpg" 
         
-        # Exact Font, Spacing, Blockquotes structure matching image_dac182.jpg perfectly
         start_caption = (
             f"ʜᴇʟʟᴏ {message.from_user.mention} 🍷🍂,\n"
             f"<blockquote>      ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.      </blockquote>\n\n"

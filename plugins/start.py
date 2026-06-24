@@ -231,41 +231,34 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # 9. START INTERFACE (With Premium Aesthetic Font Layout)
+    # 9. START INTERFACE (Exact Fate Bot Invisible Web-Preview Layout Clone)
     else:
         buttons = [
             [
-                InlineKeyboardButton("• ᴀʙᴏᴜᴛ •", callback_data="custom_about")
+                InlineKeyboardButton("• ABOUT •", callback_data="custom_about")
             ]
         ]
         if user_id in client.admins:
-            buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ᴘᴀɴᴇʟ ⛩️", callback_data="settings")])
+            buttons.insert(0, [InlineKeyboardButton("⛩️ SETTINGS PANEL ⛩️", callback_data="settings")])
 
-        # High Quality Adjusted Makima Landscape Widescreen
-        photo = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg" 
+        # Hiding the image inside an invisible link character so it shows as a clean banner exactly like Fate bot
+        photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
         
+        # Exact matching layout with the corrected word 'ADMIN'
         start_caption = (
-            f"ʜᴇʟʟᴏ {message.from_user.mention} 🍷🍂,\n"
-            f"<blockquote>ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.</blockquote>\n\n"
-            f"<blockquote>“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀ ᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.</blockquote>\n\n"
-            f"<blockquote>— ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ) 🥂</blockquote>"
+            f"[\u200b]({photo_url})**HELLO** {message.from_user.mention} ,\n"
+            f"<blockquote>**I'M JUST A SIMPLE LINKS SHARE BOT.**</blockquote>\n"
+            f"<blockquote>“**I CAN SHARE CHANNEL LINKS TO KEEP ADMIN CHANNELS SAFE FROM COPYRIGHT**”.</blockquote>\n"
+            f"<blockquote>— **AXBI ( MY OWNER )** 🥂</blockquote>"
         )
 
-        try:
-            await client.send_photo(
-                chat_id=message.chat.id,
-                photo=photo,
-                caption=start_caption,
-                message_effect_id=MSG_EFFECT,
-                reply_markup=InlineKeyboardMarkup(buttons)
-            )
-        except Exception:
-            await client.send_message(
-                chat_id=message.chat.id,
-                text=start_caption,
-                message_effect_id=MSG_EFFECT,
-                reply_markup=InlineKeyboardMarkup(buttons)
-            )
+        await client.send_message(
+            chat_id=message.chat.id,
+            text=start_caption,
+            message_effect_id=MSG_EFFECT,
+            reply_markup=InlineKeyboardMarkup(buttons),
+            disable_web_page_preview=False # Keeps the embedded web link visible as a big card preview
+        )
         return
 
 #===============================================================#
@@ -274,42 +267,48 @@ async def start_command(client: Client, message: Message):
 
 @Client.on_callback_query(filters.regex('^custom_about$'))
 async def custom_about_callback(client: Client, callback_query: CallbackQuery):
-    # Fixed: Removed absolute clickable markdown user link to eliminate the profile preview pop-up card underneath
+    photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
+    
+    # Kept completely clean to look exactly like the menu switch transition
     about_text = (
-        "🍷 **ᴀxʙɪ ꜰɪʟᴇ ꜱᴛᴏʀᴇ ɴᴇᴛᴡᴏʀᴋ** 🍂\n\n"
+        f"[\u200b]({photo_url})🍷 **AXBI FILE STORE NETWORK** 🍂\n\n"
         "<blockquote>"
-        "● ʙᴏᴛ ɴᴀᴍᴇ : ᴊᴜꜱᴛꜰɪʟᴇꜱ\n"
-        "● ᴄʀᴇᴀᴛᴏʀ  : ᴀxʙɪ\n"
-        "● ʟᴀɴɢᴜᴀɢᴇ : ᴘyᴛʜᴏɴ 3\n"
-        "● ʟɪʙʀᴀʀʏ  : ᴘyʀᴏɢʀᴀᴍ ᴀꜱyɴᴄ"
+        "● BOT NAME : JUSTFILES\n"
+        "● CREATOR  : AXBI\n"
+        "● LANGUAGE : PYTHON 3\n"
+        "● LIBRARY  : PYROGRAM ASYNC"
         "</blockquote>\n\n"
-        "✨ *“ᴀ sɪᴍᴘʟᴇ sʜɪᴇʟᴅ ᴀɢᴀɪɴsᴛ ᴄᴏᴘʏʀɪɢʜᴛ sᴛʀɪᴋᴇs, sᴇᴄᴜʀɪɴɢ ʏᴏᴜʀ ᴄʜᴀɴɴᴇʟs ɪɴ ᴛʜᴇ sʜᴀᴅᴏᴡs.”*\n\n"
-        "⚙️ **ꜱᴛᴀᴛᴜꜱ:** 🛡️ *100% ᴀɴᴛɪ-ʜᴀᴄᴋ ʜᴀʀᴅᴄᴏᴅᴇᴅ sᴀꜰᴇᴛy ᴄᴏʀᴇ ᴇɴᴀʙʟᴇᴅ.*"
+        "✨ *“A SIMPLE SHIELD AGAINST COPYRIGHT STRIKES, SECURING YOUR CHANNELS IN THE SHADOWS.”*\n\n"
+        "⚙️ **STATUS:** 🛡️ *100% ANTI-HACK HARDCODED SAFETY CORE ENABLED.*"
     )
     
-    await callback_query.message.edit_caption(
-        caption=about_text,
+    await callback_query.message.edit_text(
+        text=about_text,
         reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("• ʙᴀᴄᴋ •", callback_data="custom_back")]
-        ])
+            [InlineKeyboardButton("• BACK •", callback_data="custom_back")]
+        ]),
+        disable_web_page_preview=False
     )
 
 @Client.on_callback_query(filters.regex('^custom_back$'))
 async def custom_back_callback(client: Client, callback_query: CallbackQuery):
+    photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
+    
     start_caption = (
-        f"ʜᴇʟʟᴏ {callback_query.from_user.mention} 🍷🍂,\n"
-        f"<blockquote>ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.</blockquote>\n\n"
-        f"<blockquote>“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀ ᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.</blockquote>\n\n"
-        f"<blockquote>— ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ) 🥂</blockquote>"
+        f"[\u200b]({photo_url})**HELLO** {callback_query.from_user.mention} ,\n"
+        f"<blockquote>**I'M JUST A SIMPLE LINKS SHARE BOT.**</blockquote>\n"
+        f"<blockquote>“**I CAN SHARE CHANNEL LINKS TO KEEP ADMIN CHANNELS SAFE FROM COPYRIGHT**”.</blockquote>\n"
+        f"<blockquote>— **AXBI ( MY OWNER )** 🥂</blockquote>"
     )
     
-    buttons = [[InlineKeyboardButton("• ᴀʙᴏᴜᴛ •", callback_data="custom_about")]]
+    buttons = [[InlineKeyboardButton("• ABOUT •", callback_data="custom_about")]]
     if callback_query.from_user.id in client.admins:
-        buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ᴘᴀɴᴇʟ ⛩️", callback_data="settings")])
+        buttons.insert(0, [InlineKeyboardButton("⛩️ SETTINGS PANEL ⛩️", callback_data="settings")])
 
-    await callback_query.message.edit_caption(
-        caption=start_caption,
-        reply_markup=InlineKeyboardMarkup(buttons)
+    await callback_query.message.edit_text(
+        text=start_caption,
+        reply_markup=InlineKeyboardMarkup(buttons),
+        disable_web_page_preview=False
     )
 
 #===============================================================#

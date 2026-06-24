@@ -231,7 +231,7 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # 9. FIXED IMAGE LOAD AND CLEAN BLOCKQUOTE LAYOUT
+    # 9. START INTERFACE (Using Super-Stable Telegraph CDN Mirror to bypass ISP blocks)
     else:
         buttons = [
             [
@@ -241,10 +241,9 @@ async def start_command(client: Client, message: Message):
         if user_id in client.admins:
             buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ᴘᴀɴᴇʟ ⛩️", callback_data="settings")])
 
-        # High quality imgur clean mirror for stable pyrogram parsing
-        photo = "https://i.imgur.com/vHqC5Yh.jpeg" 
+        # Mirror link generated directly on Telegram CDN graph/telegra domain to avoid regional ISP blocks
+        photo = "https://telegra.ph/file/bc0d8b4bc797be23feefc.jpg" 
         
-        # Perfect spacing parser friendly clean look
         start_caption = (
             f"ʜᴇʟʟᴏ {message.from_user.mention} 🍷🍂,\n"
             f"<blockquote>ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.</blockquote>\n\n"
@@ -270,19 +269,21 @@ async def start_command(client: Client, message: Message):
         return
 
 #===============================================================#
-# 10. HIGH QUALITY CUSTOM ANIME STYLE ABOUT HANDLER
+# 10. HIGH END ANIME STYLE ABOUT CUSTOM CALLBACK HANDLERS
 #===============================================================#
 
 @Client.on_callback_query(filters.regex('^custom_about$'))
 async def custom_about_callback(client: Client, callback_query: CallbackQuery):
     about_text = (
-        "⛩️ **ᴀxʙɪ ꜰɪʟᴇ ꜱᴛᴏʀᴇ ɴᴇᴛᴡᴏʀᴋ** ⛩️\n\n"
-        "<blockquote>◈ **ʙᴏᴛ ɴᴀᴍᴇ:** ᴊᴜꜱᴛꜰɪʟᴇꜱ\n"
-        "◈ **ᴄʀᴇᴀᴛᴏʀ:** [ᴀxʙɪ](https://t.me/GetoPro)\n"
-        "◈ **ʟᴀɴɢᴜᴀɢᴇ:** ᴘʏᴛʜᴏɴ 3\n"
-        "◈ **ꜰʀᴀᴍᴇᴡᴏʀᴋ:** ᴘʏʀᴏɢʀᴀᴍ ᴀꜱʏɴᴄ</blockquote>\n\n"
-        "✨ *“🌌 ɪɴ ᴛʜɪꜱ ᴠᴀꜱᴛ ᴜɴɪᴠᴇʀꜱᴇ ᴏꜰ ᴄᴏᴘʏʀɪɢʜᴛ ꜱᴛʀɪᴋᴇꜱ, ᴡᴇ ꜱᴛᴀɴᴅ ᴀꜱ ʏᴏᴜʀ ᴜʟᴛɪᴍᴀᴛᴇ ꜱʜɪᴇʟᴅ!”*\n\n"
-        "🤖 **Features:** Secured links, zero data leaks, instant distribution, and infinite storage capacity."
+        "🍷 **ᴀxʙɪ ꜰɪʟᴇ ꜱᴛᴏʀᴇ ɴᴇᴛᴡᴏʀᴋ** 🍂\n\n"
+        "<blockquote>"
+        "● ʙᴏᴛ ɴᴀᴍᴇ : ᴊᴜꜱᴛꜰɪʟᴇꜱ\n"
+        "● ᴄʀᴇᴀᴛᴏʀ  : [ᴀxʙɪ](https://t.me/GetoPro)\n"
+        "● ʟᴀɴɢᴜᴀɢᴇ : ᴘʏᴛʜᴏɴ 3\n"
+        "● ʟɪʙʀᴀʀʏ  : ᴘʏʀᴏɢʀᴀᴍ ᴀꜱʏɴᴄ"
+        "</blockquote>\n\n"
+        "✨ *“ᴀ sɪᴍᴘʟᴇ sʜɪᴇʟᴅ ᴀɢᴀɪɴsᴛ ᴄᴏᴘʏʀɪɢʜᴛ sᴛʀɪᴋᴇs, sᴇᴄᴜʀɪɴɢ ʏᴏᴜʀ ᴄʜᴀɴɴᴇʟs ɪɴ ᴛʜᴇ sʜᴀᴅᴏᴡs.”*\n\n"
+        "⚙️ **ꜱᴛᴀᴛᴜꜱ:** 🛡️ *100% Anti-Hack Hardcoded Safety Core Enabled.*"
     )
     
     await callback_query.message.edit_caption(

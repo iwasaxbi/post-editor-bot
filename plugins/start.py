@@ -1,7 +1,6 @@
 from helper.helper_func import *
 from pyrogram import Client, filters
-from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
-from pyrogram.errors import FloodWait
+from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 import humanize
 from config import MSG_EFFECT, OWNER_ID
 from plugins.shortner import get_short
@@ -60,10 +59,6 @@ async def start_command(client: Client, message: Message):
             short_caption = client.messages.get("SHORT_MSG", "")
             tutorial_link = getattr(client, 'tutorial_link', "https://t.me/How_to_Download_7x/26")
 
-            # Anti-Spam Safety Layer
-            if "evadast" in str(short_caption) or "Undress" in str(short_caption):
-                short_caption = "👋 **Your File Link is Ready!**\n\nClick the button below to open your link."
-
             await client.send_photo(
                 chat_id=message.chat.id,
                 photo=short_photo,
@@ -74,11 +69,11 @@ async def start_command(client: Client, message: Message):
                         InlineKeyboardButton("ᴛᴜᴛᴏʀɪᴀʟ •", url=tutorial_link)
                     ],
                     [
-                        InlineKeyboardButton(" • ʙᴜʏ ᴘʀᴇᴍɪᴜᴍ •", url="https://t.me/Premium_Fliix/21")
+                        InlineKeyboardButton(" • ʙᴜʏ ᴘʀᴇᴍɪᴜᴍ •", url="https://t.me/PROAXBI")
                     ]
                 ])
             )
-            return
+            return  # prevent sending actual files
 
         # 6. Decode and prepare file IDs
         try:
@@ -155,7 +150,7 @@ async def start_command(client: Client, message: Message):
             client.LOGGER(__name__, client.name).warning(f"Error decoding base64: {e}")
             return await message.reply("⚠️ Invalid or expired link.")
 
-        # 7. Get messages from the specific source channel
+        # 7. Get messages from the specific source channel first
         temp_msg = await message.reply("Wait A Sec..")
         messages = []
 
@@ -169,19 +164,24 @@ async def start_command(client: Client, message: Message):
                     )
                     valid_msgs = [msg for msg in msgs if msg is not None]
                     messages.extend(valid_msgs)
+                    client.LOGGER(__name__, client.name).info(f"Found {len(valid_msgs)} messages from source channel {source_channel_id}")
                     
                     if len(valid_msgs) < len(list(ids)):
                         missing_ids = [mid for mid in ids if mid not in {msg.id for msg in valid_msgs}]
                         if missing_ids:
+                            client.LOGGER(__name__, client.name).info(f"Missing {len(missing_ids)} messages, trying fallback system")
                             additional_messages = await get_messages(client, missing_ids)
                             messages.extend(additional_messages)
+                            client.LOGGER(__name__, client.name).info(f"Found {len(additional_messages)} additional messages from fallback")
                 except Exception as e:
-                    client.LOGGER(__name__, client.name).warning(f"Error getting messages from source channel: {e}")
+                    client.LOGGER(__name__, client.name).warning(f"Error getting messages from source channel {source_channel_id}: {e}")
                     messages = await get_messages(client, ids)
             else:
+                client.LOGGER(__name__, client.name).info("No specific source channel identified, using multi-channel fallback")
                 messages = await get_messages(client, ids)
         except Exception as e:
             await temp_msg.edit_text("Something went wrong!")
+            client.LOGGER(__name__, client.name).warning(f"Error getting messages: {e}")
             return
 
         if not messages:
@@ -216,6 +216,7 @@ async def start_command(client: Client, message: Message):
                 )
                 yugen_msgs.append(copied_msg)
             except Exception as e:
+                client.LOGGER(__name__, client.name).warning(f"Failed to send message: {e}")
                 pass
 
         # 8. Auto delete timer
@@ -231,84 +232,38 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # 9. START INTERFACE (Direct Send Photo Engine - 100% Guaranteed Image Render)
+    # 9. Normal start message (Fully updated with your custom Fate font layout)
     else:
-        buttons = [
-            [
-                InlineKeyboardButton("• ᴀʙᴏᴜᴛ •", callback_data="custom_about")
-            ]
-        ]
+        buttons = [[InlineKeyboardButton("• ʜᴇʟᴘ •", callback_data="about"), InlineKeyboardButton("• ᴄʟᴏsᴇ •", callback_data='close')]]
         if user_id in client.admins:
-            buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ᴘᴀɴᴇʟ ⛩️", callback_data="settings")])
+            buttons.insert(0, [InlineKeyboardButton("⛩️ sᴇᴛᴛɪɴɢs ⛩️", callback_data="settings")])
 
-        photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
+        photo = client.messages.get("START_PHOTO", "")
         
-        # Premium Fate-Bot Unicode Caps Font Setup
+        # Pure start text ko exact aapke diye font aur design block me dhala hai
         start_caption = (
-            f"**ʜᴇʟʟᴏ** {message.from_user.mention} 🍷🍂,\n\n"
-            f"<blockquote>**ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.**</blockquote>\n\n"
-            f"<blockquote>**“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.**</blockquote>\n\n"
-            f"<blockquote>**— ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ) 🥂**</blockquote>"
+            f"ʜᴇʟʟᴏ {message.from_user.mention} 🍷🍂,\n"
+            f"<blockquote>**ɪ'ᴍ ᴊᴜsᴛ ᴀ sɪᴍᴘʟᴇ ʟɪɴᴋs sʜᴀʀᴇ ʙᴏᴛ.**</blockquote>\n\n"
+            f"<blockquote>**❝ɪ ᴄᴀɴ sʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋs ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟs sᴀғᴇ ғʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ❞.**</blockquote>\n\n"
+            f"<blockquote>— **ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ)** 🥂</blockquote>"
         )
 
-        # send_message ki jagah send_photo use kiya hai jisse image har baar load hogi hi hogi
-        await client.send_photo(
-            chat_id=message.chat.id,
-            photo=photo_url,
-            caption=start_caption,
-            reply_markup=InlineKeyboardMarkup(buttons)
-        )
+        if photo:
+            await client.send_photo(
+                chat_id=message.chat.id,
+                photo=photo,
+                caption=start_caption,
+                message_effect_id=MSG_EFFECT,
+                reply_markup=InlineKeyboardMarkup(buttons)
+            )
+        else:
+            await client.send_message(
+                chat_id=message.chat.id,
+                text=start_caption,
+                message_effect_id=MSG_EFFECT,
+                reply_markup=InlineKeyboardMarkup(buttons)
+            )
         return
-
-#===============================================================#
-# 10. CALLBACK INTERFACE CORES (Edited Messages Text Handling)
-#===============================================================#
-
-@Client.on_callback_query(filters.regex('^custom_about$'))
-async def custom_about_callback(client: Client, callback_query: CallbackQuery):
-    photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
-    
-    # Callback inline update ke liye safe wrapper link format fallback use kiya hai
-    about_text = (
-        f"<a href='{photo_url}'>&#8203;</a>"
-        f"🍷 **ᴀxʙɪ ꜰɪʟᴇ ꜱᴛᴏʀᴇ ɴᴇᴛᴡᴏʀᴋ** 🍂\n\n"
-        f"<blockquote>"
-        f"● ʙᴏᴛ ɴᴀᴍᴇ : ᴊᴜꜱᴛꜰɪʟᴇꜱ\n"
-        f"● ᴄʀᴇᴀᴛᴏʀ  : ᴀxʙɪ\n"
-        f"● ʟᴀɴɢᴜᴀɢᴇ : ᴘʏᴛʜᴏɴ 3\n"
-        f"● ʟɪʙʀᴀʀʏ  : ᴘʏʀᴏɢʀᴀᴍ ᴀꜱʏɴᴄ"
-        f"</blockquote>\n\n"
-        f"✨ *“ᴀ sɪᴍᴘʟᴇ sʜɪᴇʟᴅ ᴀɢᴀɪɴsᴛ ᴄᴏᴘʏʀɪɢʜᴛ sᴛʀɪᴋes, sᴇᴄᴜʀɪɴɢ ʏᴏᴜʀ ᴄʜᴀɴɴᴇʟs ɪɴ ᴛʜᴇ sʜᴀᴅᴏws.”*\n\n"
-        f"⚙️ **ꜱᴛᴀᴛᴜꜱ:** 🛡️ *100% ᴀɴᴛɪ-ʜᴀᴄᴋ ʜᴀʀᴅᴄᴏᴅᴇᴅ sᴀꜰᴇᴛʏ ᴄᴏʀᴇ ᴇɴᴀʙʟᴇᴅ.*"
-    )
-    
-    await callback_query.message.edit_text(
-        text=about_text,
-        reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("• ʙᴀᴄᴋ •", callback_data="custom_back")]
-        ])
-    )
-
-@Client.on_callback_query(filters.regex('^custom_back$'))
-async def custom_back_callback(client: Client, callback_query: CallbackQuery):
-    photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
-    
-    start_caption = (
-        f"<a href='{photo_url}'>&#8203;</a>"
-        f"**ʜᴇʟʟᴏ** {callback_query.from_user.mention} 🍷🍂,\n\n"
-        f"<blockquote>**ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.**</blockquote>\n\n"
-        f"<blockquote>**“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.**</blockquote>\n\n"
-        f"<blockquote>**— ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ) 🥂**</blockquote>"
-    )
-    
-    buttons = [[InlineKeyboardButton("• ᴀʙᴏᴜᴛ •", callback_data="custom_about")]]
-    if callback_query.from_user.id in client.admins:
-        buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ᴘᴀɴᴇʟ ⛩️", callback_data="settings")])
-
-    await callback_query.message.edit_text(
-        text=start_caption,
-        reply_markup=InlineKeyboardMarkup(buttons)
-    )
 
 #===============================================================#
 
@@ -316,38 +271,37 @@ async def custom_back_callback(client: Client, callback_query: CallbackQuery):
 async def request_command(client: Client, message: Message):
     user_id = message.from_user.id
     is_admin = user_id in client.admins
-
-    if is_admin or user_id == OWNER_ID:
-        await message.reply_text("🔹 **You are my sensei!**\nThis command is only for users.")
-        return
-
     is_user_premium = await client.mongodb.is_pro(user_id)
 
+    if is_admin or user_id == OWNER_ID:
+        await message.reply_text("🔹 **ʏᴏᴜ ᴀʀᴇ ᴍʏ sᴇɴsᴇɪ!**\nᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ ɪs ᴏɴʟʏ ғᴏʀ ᴜsᴇʀs.")
+        return
+
     if not is_user_premium: 
-        BUTTON_URL = f"https://t.me/{client.username}"
+        BUTTON_URL = "https://t.me/PROAXBI"
         reply_markup = InlineKeyboardMarkup([
-            [InlineKeyboardButton("💎 Upgrade to Premium", url=BUTTON_URL)]
+            [InlineKeyboardButton("💎 ᴜᴘɢʀᴀᴅᴇ ᴛᴏ ᴘʀᴇᴍɪᴜᴍ", url=BUTTON_URL)]
         ])
         await message.reply(
-            "❌ **You are not a premium user.**\nUpgrade to premium to access this feature.",
+            "❌ **ʏᴏᴜ ᴀʀᴇ ɴᴏᴛ ᴀ ᴘʀᴇᴍɪᴜᴍ ᴜsᴇʀ.**\nᴜᴘɢʀᴀᴅᴇ ᴛᴏ ᴘʀᴇᴍɪᴜᴍ ᴛᴏ ᴀᴄᴄᴇss ᴛʜɪs ғᴇᴀᴛᴜʀᴇ.",
             reply_markup=reply_markup
         )
         return
 
     if len(message.command) < 2:
-        await message.reply("⚠️ **Send me your request in this format:**\n`/request Your_Request_Here`")
+        await message.reply("⚠️ **sᴇɴᴅ ᴍᴇ ʏᴏᴜʀ ʀᴇǫᴜᴇsᴛ ɪɴ ᴛʜɪs ғᴏʀᴍᴀᴛ:**\n`/request Your_Request_Here`")
         return
 
     requested = " ".join(message.command[1:])
 
     owner_message = (
-        f"📩 **New Request from {message.from_user.mention}**\n\n"
-        f"🆔 User ID: `{user_id}`\n"
-        f"📝 Request: `{requested}`"
+        f"📩 **ɴᴇᴡ ʀᴇǫᴜᴇsᴛ ғʀᴏᴍ {message.from_user.mention}**\n\n"
+        f"🆔 ᴜsᴇʀ ɪᴅ: `{user_id}`\n"
+        f"📝 ʀᴇǫᴜᴇsᴛ: `{requested}`"
     )
 
     await client.send_message(OWNER_ID, owner_message)
-    await message.reply("✅ **Thanks for your request!**\nYour request will be reviewed soon. Please wait.")
+    await message.reply("✅ **ᴛʜᴀɴᴋs ғᴏʀ ʏᴏᴜʀ ʀᴇǫᴜᴇsᴛ!**\nʏᴏᴜʀ ʀᴇǫᴜᴇsᴛ ᴡɪʟʟ ʙᴇ ʀᴇᴠɪᴇᴡᴇᴅ sᴏᴏɴ. ᴘʟᴇᴀsᴇ ᴡᴀɪᴛ.")
 
 #===============================================================#
 
@@ -357,25 +311,25 @@ async def my_plan(client: Client, message: Message):
     is_admin = user_id in client.admins
 
     if is_admin or user_id == OWNER_ID:
-        await message.reply_text("🔹 You're my sensei! This command is only for users.")
+        await message.reply_text("🔹 ʏᴏᴜ'ʀᴇ ᴍʏ sᴇɴsᴇɪ! ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ ɪs ᴏɴʟʏ ғᴏʀ ᴜsᴇʀs.")
         return
     
     is_user_premium = await client.mongodb.is_pro(user_id)
 
     if is_user_premium:
         await message.reply_text(
-            "**👤 Profile Information:**\n\n"
-            "🔸 Ads: Disabled\n"
-            "🔸 Plan: Premium\n"
-            "🔸 Request: Enabled\n\n"
-            "🌟 You're a Premium User!"
+            "**👤 ᴘʀᴏғɪʟᴇ ɪɴғᴏʀᴍᴀᴛɪᴏɴ:**\n\n"
+            "🔸 ᴀᴅs: ᴅɪsᴀʙʟᴇᴅ\n"
+            "🔸 ᴘʟᴀɴ: ᴘʀᴇᴍɪᴜᴍ\n"
+            "🔸 ʀᴇǫᴜᴇsᴛ: ᴇɴᴀʙʟᴇᴅ\n\n"
+            "🌟 ʏᴏᴜ'ʀᴇ ᴀ ᴘʀᴇᴍɪᴜᴍ ᴜsᴇʀ!"
         )
     else:
         await message.reply_text(
-            f"**👤 Profile Information:**\n\n"
-            f"🔸 Ads: Enabled\n"
-            f"🔸 Plan: Free\n"
-            f"🔸 Request: Disabled\n\n"
-            f"🔓 Unlock Premium to get more benefits\n"
-            f"Contact Admin: @PROAXBI"
+            f"**👤 ᴘʀᴏғɪʟᴇ ɪɴғᴏʀᴍᴀᴛɪᴏɴ:**\n\n"
+            f"🔸 ᴀᴅs: ᴇɴᴀʙʟᴇᴅ\n"
+            f"🔸 ᴘʟᴀɴ: ғʀᴇᴇ\n"
+            f"🔸 ʀᴇǫᴜᴇsᴛ: ᴅɪsᴀʙʟᴇᴅ\n\n"
+            f"🔓 ᴜɴʟᴏᴄᴋ ᴘʀᴇᴍɪᴜᴍ ᴛᴏ ɢᴇᴛ ᴍᴏʀᴇ ʙᴇɴᴇғɪᴛs\n"
+            f"ᴄᴏɴᴛᴀᴄᴛ: @PROAXBI"
         )

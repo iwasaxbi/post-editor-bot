@@ -37,5 +37,8 @@ async def runner():
         main(),
         web_app()
     )
+    # Bot ko server par 24/7 active rakhne ke liye loop
+    while True:
+        await asyncio.sleep(3600)
 
 asyncio.run(runner())

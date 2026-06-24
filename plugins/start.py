@@ -236,8 +236,10 @@ async def start_command(client: Client, message: Message):
     # 9. Normal start message
     else:
         buttons = [[InlineKeyboardButton("• ʜᴇʟᴘ •", callback_data="about"), InlineKeyboardButton("• ᴄʟᴏsᴇ •", callback_data='close')]]
-        if user_id in client.admins:
-            buttons.insert(0, [InlineKeyboardButton("⛩️ sᴇᴛᴛɪɴɢs ⛩️", callback_data="settings")])
+        
+        # Yahan callback_data ko badal kar unique 'open_settings_panel' kar diya hai
+        if user_id in client.admins or user_id == OWNER_ID:
+            buttons.insert(0, [InlineKeyboardButton("⛩️ sᴇᴛᴛɪɴɢs ⛩️", callback_data="open_settings_panel")])
 
         photo = client.messages.get("START_PHOTO", "")
         
@@ -361,8 +363,8 @@ async def about_callback(client: Client, callback_query: CallbackQuery):
 async def back_to_start_callback(client: Client, callback_query: CallbackQuery):
     user_id = callback_query.from_user.id
     buttons = [[InlineKeyboardButton("• ʜᴇʟᴘ •", callback_data="about"), InlineKeyboardButton("• ᴄʟᴏsᴇ •", callback_data='close')]]
-    if user_id in client.admins:
-        buttons.insert(0, [InlineKeyboardButton("⛩️ sᴇᴛᴛɪɴɢs ⛩️", callback_data="settings")])
+    if user_id in client.admins or user_id == OWNER_ID:
+        buttons.insert(0, [InlineKeyboardButton("⛩️ sᴇᴛᴛɪɴɢs ⛩️", callback_data="open_settings_panel")])
         
     start_caption = (
         f"ʜᴇʟʟᴏ {callback_query.from_user.mention} 🍷🍂,\n"
@@ -372,7 +374,8 @@ async def back_to_start_callback(client: Client, callback_query: CallbackQuery):
     )
     await callback_query.message.edit_text(text=start_caption, reply_markup=InlineKeyboardMarkup(buttons))
 
-@Client.on_callback_query(filters.regex(r'^settings$'))
+# Yahan regex filter ko strict 'open_settings_panel' par set kiya hai taaki conflict na ho
+@Client.on_callback_query(filters.regex(r'^open_settings_panel$'))
 async def settings_callback(client: Client, callback_query: CallbackQuery):
     user_id = callback_query.from_user.id
     if user_id not in client.admins and user_id != OWNER_ID:

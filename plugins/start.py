@@ -231,7 +231,7 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # 9. START INTERFACE (Clean Static Fonts with Structural Tag-Balanced HTML Wrapper)
+    # 9. START INTERFACE
     else:
         buttons = [
             [
@@ -243,12 +243,11 @@ async def start_command(client: Client, message: Message):
 
         photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
         
-        # Perfect tag hierarchy wrapper configuration to bypass telegram engine render loops 
         start_caption = (
-            f"<a href='{photo_url}'> </a>"
-            f"**ʜᴇʟʟᴏ** {message.from_user.mention} 🍷🍂,\n"
-            f"<blockquote>**ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.**</blockquote>\n"
-            f"<blockquote>**“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.**</blockquote>\n"
+            f"<a href='{photo_url}'>&#8203;</a>"
+            f"**ʜᴇʟʟᴏ** {message.from_user.mention} 🍷🍂,\n\n"
+            f"<blockquote>**ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.**</blockquote>\n\n"
+            f"<blockquote>**“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅmin ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.**</blockquote>\n\n"
             f"<blockquote>**— ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ) 🥂**</blockquote>"
         )
 
@@ -256,13 +255,12 @@ async def start_command(client: Client, message: Message):
             chat_id=message.chat.id,
             text=start_caption,
             message_effect_id=MSG_EFFECT,
-            reply_markup=InlineKeyboardMarkup(buttons),
-            disable_web_page_preview=False
+            reply_markup=InlineKeyboardMarkup(buttons)
         )
         return
 
 #===============================================================#
-# 10. CLEAN ABOUT/BACK INTERFACE SYSTEM
+# 10. CALLBACK INTERFACE CORES
 #===============================================================#
 
 @Client.on_callback_query(filters.regex('^custom_about$'))
@@ -270,24 +268,23 @@ async def custom_about_callback(client: Client, callback_query: CallbackQuery):
     photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
     
     about_text = (
-        f"<a href='{photo_url}'> </a>"
+        f"<a href='{photo_url}'>&#8203;</a>"
         f"🍷 **ᴀxʙɪ ꜰɪʟᴇ ꜱᴛᴏʀᴇ ɴᴇᴛᴡᴏʀᴋ** 🍂\n\n"
         f"<blockquote>"
         f"● ʙᴏᴛ ɴᴀᴍᴇ : ᴊᴜꜱᴛꜰɪʟᴇꜱ\n"
         f"● ᴄʀᴇᴀᴛᴏʀ  : ᴀxʙɪ\n"
         f"● ʟᴀɴɢᴜᴀɢᴇ : ᴘʏᴛʜᴏɴ 3\n"
-        f"● ʟɪʙʀᴀʀʏ  : ᴘʏʀᴏ隔ʀᴀᴍ ᴀꜱʏɴᴄ"
+        f"● ʟɪʙʀᴀʀʏ  : ᴘʏʀᴏɢʀᴀᴍ ᴀꜱʏɴᴄ"
         f"</blockquote>\n\n"
         f"✨ *“ᴀ sɪᴍᴘʟᴇ sʜɪᴇʟᴅ ᴀɢᴀɪɴsᴛ ᴄᴏᴘʏʀɪɢʜᴛ sᴛʀɪᴋes, sᴇᴄᴜʀɪɴɢ ʏᴏᴜʀ ᴄʜᴀɴɴᴇʟs ɪɴ ᴛʜᴇ sʜᴀᴅᴏws.”*\n\n"
-        f"⚙️ **status:** 🛡️ *100% ᴀɴᴛɪ-ʜᴀᴄᴋ ʜᴀʀᴅᴄᴏᴅᴇᴅ sᴀꜰᴇᴛʏ ᴄᴏʀᴇ ᴇɴᴀʙʟᴇᴅ.*"
+        f"⚙️ **ꜱᴛᴀᴛᴜꜱ:** 🛡️ *100% ᴀɴᴛɪ-ʜᴀᴄᴋ ʜᴀʀᴅᴄᴏᴅᴇᴅ sᴀꜰᴇᴛʏ ᴄᴏʀᴇ ᴇɴᴀʙʟᴇᴅ.*"
     )
     
     await callback_query.message.edit_text(
         text=about_text,
         reply_markup=InlineKeyboardMarkup([
             [InlineKeyboardButton("• ʙᴀᴄᴋ •", callback_data="custom_back")]
-        ]),
-        disable_web_page_preview=False
+        ])
     )
 
 @Client.on_callback_query(filters.regex('^custom_back$'))
@@ -295,10 +292,10 @@ async def custom_back_callback(client: Client, callback_query: CallbackQuery):
     photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
     
     start_caption = (
-        f"<a href='{photo_url}'> </a>"
+        f"<a href='{photo_url}'>&#8203;</a>"
         f"**ʜᴇʟʟᴏ** {callback_query.from_user.mention} 🍷🍂,\n"
-        f"<blockquote>**ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.**</blockquote>\n"
-        f"<blockquote>**“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.**</blockquote>\n"
+        f"<blockquote>**ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.**</blockquote>\n\n"
+        f"<blockquote>**“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅmin ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.**</blockquote>\n\n"
         f"<blockquote>**— ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ) 🥂**</blockquote>"
     )
     
@@ -308,8 +305,7 @@ async def custom_back_callback(client: Client, callback_query: CallbackQuery):
 
     await callback_query.message.edit_text(
         text=start_caption,
-        reply_markup=InlineKeyboardMarkup(buttons),
-        disable_web_page_preview=False
+        reply_markup=InlineKeyboardMarkup(buttons)
     )
 
 #===============================================================#
@@ -326,7 +322,7 @@ async def request_command(client: Client, message: Message):
     is_user_premium = await client.mongodb.is_pro(user_id)
 
     if not is_user_premium: 
-        BUTTON_URL = "https://t.me/hanime_arena/5"
+        BUTTON_URL = f"https://t.me/{client.username}"
         reply_markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("💎 Upgrade to Premium", url=BUTTON_URL)]
         ])
@@ -374,10 +370,10 @@ async def my_plan(client: Client, message: Message):
         )
     else:
         await message.reply_text(
-            "**👤 Profile Information:**\n\n"
-            "🔸 Ads: Enabled\n"
-            "🔸 Plan: Free\n"
-            "🔸 Request: Disabled\n\n"
-            "🔓 Unlock Premium to get more benefits\n"
-            "Contact: @proaxbi"
+            f"**👤 Profile Information:**\n\n"
+            f"🔸 Ads: Enabled\n"
+            f"🔸 Plan: Free\n"
+            f"🔸 Request: Disabled\n\n"
+            f"🔓 Unlock Premium to get more benefits\n"
+            f"Contact Admin: @PROAXBI"
         )

@@ -231,7 +231,7 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # 9. START INTERFACE (Exact Fate Bot Invisible Web-Preview Layout Clone)
+    # 9. START INTERFACE (Linter Safe Text-Preview Banner Formatting)
     else:
         buttons = [
             [
@@ -241,12 +241,11 @@ async def start_command(client: Client, message: Message):
         if user_id in client.admins:
             buttons.insert(0, [InlineKeyboardButton("⛩️ SETTINGS PANEL ⛩️", callback_data="settings")])
 
-        # Hiding the image inside an invisible link character so it shows as a clean banner exactly like Fate bot
         photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
         
-        # Exact matching layout with the corrected word 'ADMIN'
+        # Fixed syntax error for strict linters
         start_caption = (
-            f"[\u200b]({photo_url})**HELLO** {message.from_user.mention} ,\n"
+            f"<a href='{photo_url}'>&#8203;</a>**HELLO** {message.from_user.mention} ,\n"
             f"<blockquote>**I'M JUST A SIMPLE LINKS SHARE BOT.**</blockquote>\n"
             f"<blockquote>“**I CAN SHARE CHANNEL LINKS TO KEEP ADMIN CHANNELS SAFE FROM COPYRIGHT**”.</blockquote>\n"
             f"<blockquote>— **AXBI ( MY OWNER )** 🥂</blockquote>"
@@ -257,21 +256,20 @@ async def start_command(client: Client, message: Message):
             text=start_caption,
             message_effect_id=MSG_EFFECT,
             reply_markup=InlineKeyboardMarkup(buttons),
-            disable_web_page_preview=False # Keeps the embedded web link visible as a big card preview
+            disable_web_page_preview=False
         )
         return
 
 #===============================================================#
-# 10. HIGH END FATE BOT STYLE ABOUT CUSTOM CALLBACK HANDLERS (No Preview Card Glitch)
+# 10. ABOUT SEC CALLBACK HANDLERS
 #===============================================================#
 
 @Client.on_callback_query(filters.regex('^custom_about$'))
 async def custom_about_callback(client: Client, callback_query: CallbackQuery):
     photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
     
-    # Kept completely clean to look exactly like the menu switch transition
     about_text = (
-        f"[\u200b]({photo_url})🍷 **AXBI FILE STORE NETWORK** 🍂\n\n"
+        f"<a href='{photo_url}'>&#8203;</a>🍷 **AXBI FILE STORE NETWORK** 🍂\n\n"
         "<blockquote>"
         "● BOT NAME : JUSTFILES\n"
         "● CREATOR  : AXBI\n"
@@ -295,7 +293,7 @@ async def custom_back_callback(client: Client, callback_query: CallbackQuery):
     photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
     
     start_caption = (
-        f"[\u200b]({photo_url})**HELLO** {callback_query.from_user.mention} ,\n"
+        f"<a href='{photo_url}'>&#8203;</a>**HELLO** {callback_query.from_user.mention} ,\n"
         f"<blockquote>**I'M JUST A SIMPLE LINKS SHARE BOT.**</blockquote>\n"
         f"<blockquote>“**I CAN SHARE CHANNEL LINKS TO KEEP ADMIN CHANNELS SAFE FROM COPYRIGHT**”.</blockquote>\n"
         f"<blockquote>— **AXBI ( MY OWNER )** 🥂</blockquote>"

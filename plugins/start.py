@@ -231,7 +231,7 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # 9. START INTERFACE
+    # 9. START INTERFACE (Direct Send Photo Engine - 100% Guaranteed Image Render)
     else:
         buttons = [
             [
@@ -243,30 +243,32 @@ async def start_command(client: Client, message: Message):
 
         photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
         
+        # Premium Fate-Bot Unicode Caps Font Setup
         start_caption = (
-            f"<a href='{photo_url}'>&#8203;</a>"
             f"**ʜᴇʟʟᴏ** {message.from_user.mention} 🍷🍂,\n\n"
             f"<blockquote>**ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.**</blockquote>\n\n"
-            f"<blockquote>**“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅmin ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.**</blockquote>\n\n"
+            f"<blockquote>**“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.**</blockquote>\n\n"
             f"<blockquote>**— ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ) 🥂**</blockquote>"
         )
 
-        await client.send_message(
+        # send_message ki jagah send_photo use kiya hai jisse image har baar load hogi hi hogi
+        await client.send_photo(
             chat_id=message.chat.id,
-            text=start_caption,
-            message_effect_id=MSG_EFFECT,
+            photo=photo_url,
+            caption=start_caption,
             reply_markup=InlineKeyboardMarkup(buttons)
         )
         return
 
 #===============================================================#
-# 10. CALLBACK INTERFACE CORES
+# 10. CALLBACK INTERFACE CORES (Edited Messages Text Handling)
 #===============================================================#
 
 @Client.on_callback_query(filters.regex('^custom_about$'))
 async def custom_about_callback(client: Client, callback_query: CallbackQuery):
     photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
     
+    # Callback inline update ke liye safe wrapper link format fallback use kiya hai
     about_text = (
         f"<a href='{photo_url}'>&#8203;</a>"
         f"🍷 **ᴀxʙɪ ꜰɪʟᴇ ꜱᴛᴏʀᴇ ɴᴇᴛᴡᴏʀᴋ** 🍂\n\n"
@@ -293,9 +295,9 @@ async def custom_back_callback(client: Client, callback_query: CallbackQuery):
     
     start_caption = (
         f"<a href='{photo_url}'>&#8203;</a>"
-        f"**ʜᴇʟʟᴏ** {callback_query.from_user.mention} 🍷🍂,\n"
+        f"**ʜᴇʟʟᴏ** {callback_query.from_user.mention} 🍷🍂,\n\n"
         f"<blockquote>**ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.**</blockquote>\n\n"
-        f"<blockquote>**“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅmin ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.**</blockquote>\n\n"
+        f"<blockquote>**“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.**</blockquote>\n\n"
         f"<blockquote>**— ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ) 🥂**</blockquote>"
     )
     

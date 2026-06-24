@@ -60,7 +60,7 @@ async def start_command(client: Client, message: Message):
             short_caption = client.messages.get("SHORT_MSG", "")
             tutorial_link = getattr(client, 'tutorial_link', "https://t.me/How_to_Download_7x/26")
 
-            # Anti-Spam Check for Shortner Message
+            # Anti-Spam Safety Layer
             if "evadast" in str(short_caption) or "Undress" in str(short_caption):
                 short_caption = "👋 **Your File Link is Ready!**\n\nClick the button below to open your link."
 
@@ -78,7 +78,7 @@ async def start_command(client: Client, message: Message):
                     ]
                 ])
             )
-            return  # prevent sending actual files
+            return
 
         # 6. Decode and prepare file IDs
         try:
@@ -231,31 +231,29 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # 9. Asli Purana Normal Start Message (With Image & Variable Customization)
+    # 9. EXACT REPLICA DESIGN WITH CHOSEN ANIME IMAGE & "MY OWNER" QUOTE STYLE
     else:
-        buttons = [[InlineKeyboardButton("Help", callback_data="about"), InlineKeyboardButton("Close", callback_data='close')]]
+        # About Button Setup
+        buttons = [
+            [
+                InlineKeyboardButton("• ᴀʙᴏᴜᴛ •", callback_data="about")
+            ]
+        ]
         if user_id in client.admins:
-            buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ⛩️", callback_data="settings")])
+            buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ᴘᴀɴᴇʟ ⛩️", callback_data="settings")])
 
-        # Purani Asli Image Database se uthayega
-        photo = client.messages.get("START_PHOTO", "")
+        # High-speed direct link for your aesthetic anime picture
+        photo = "https://graph.org/file/f05f15c7e3f8ec47ca05a.jpg" 
         
-        # Purana Asli Custom Message Format
-        raw_caption = client.messages.get('START', 'Welcome, {mention}')
-        
-        # Safe Protection Layer against hacker texts
-        if "evadast" in str(raw_caption) or "Undress" in str(raw_caption):
-            raw_caption = "👋 **Welcome, {mention}!**\n\nMain AXBI Network ka official bot hoon. Mere paas aapke saare links ekdum safe hain."
-
-        start_caption = raw_caption.format(
-            first=message.from_user.first_name,
-            last=message.from_user.last_name,
-            username=None if not message.from_user.username else '@' + message.from_user.username,
-            mention=message.from_user.mention,
-            id=message.from_user.id
+        # Exact Font, Spacing, Blockquotes structure matching image_dac182.jpg perfectly
+        start_caption = (
+            f"ʜᴇʟʟᴏ {message.from_user.mention} 🍷🍂,\n"
+            f"<blockquote>      ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.      </blockquote>\n\n"
+            f"<blockquote>“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.</blockquote>\n\n"
+            f"<blockquote>— ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ) 🥂</blockquote>"
         )
 
-        if photo:
+        try:
             await client.send_photo(
                 chat_id=message.chat.id,
                 photo=photo,
@@ -263,7 +261,7 @@ async def start_command(client: Client, message: Message):
                 message_effect_id=MSG_EFFECT,
                 reply_markup=InlineKeyboardMarkup(buttons)
             )
-        else:
+        except Exception:
             await client.send_message(
                 chat_id=message.chat.id,
                 text=start_caption,
@@ -278,11 +276,12 @@ async def start_command(client: Client, message: Message):
 async def request_command(client: Client, message: Message):
     user_id = message.from_user.id
     is_admin = user_id in client.admins
-    is_user_premium = await client.mongodb.is_pro(user_id)
 
     if is_admin or user_id == OWNER_ID:
         await message.reply_text("🔹 **You are my sensei!**\nThis command is only for users.")
         return
+
+    is_user_premium = await client.mongodb.is_pro(user_id)
 
     if not is_user_premium: 
         BUTTON_URL = "https://t.me/hanime_arena/5"

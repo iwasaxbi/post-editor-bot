@@ -231,24 +231,24 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # 9. START INTERFACE (Linter Safe Text-Preview Banner Formatting)
+    # 9. START INTERFACE (With Aesthetic Small Caps Font & Fixed Linter Preview Link)
     else:
         buttons = [
             [
-                InlineKeyboardButton("• ABOUT •", callback_data="custom_about")
+                InlineKeyboardButton("• ᴀʙᴏᴜᴛ •", callback_data="custom_about")
             ]
         ]
         if user_id in client.admins:
-            buttons.insert(0, [InlineKeyboardButton("⛩️ SETTINGS PANEL ⛩️", callback_data="settings")])
+            buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ᴘᴀɴᴇʟ ⛩️", callback_data="settings")])
 
         photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
         
-        # Fixed syntax error for strict linters
+        # Wapas wahi Small Caps Fate Bot font with corrected 'ADMIN' word structure
         start_caption = (
-            f"<a href='{photo_url}'>&#8203;</a>**HELLO** {message.from_user.mention} ,\n"
-            f"<blockquote>**I'M JUST A SIMPLE LINKS SHARE BOT.**</blockquote>\n"
-            f"<blockquote>“**I CAN SHARE CHANNEL LINKS TO KEEP ADMIN CHANNELS SAFE FROM COPYRIGHT**”.</blockquote>\n"
-            f"<blockquote>— **AXBI ( MY OWNER )** 🥂</blockquote>"
+            f"<a href='{photo_url}'>&#8203;</a>**ʜᴇʟʟᴏ** {message.from_user.mention} 🍷🍂,\n"
+            f"<blockquote>**ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.**</blockquote>\n\n"
+            f"<blockquote>“**ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ**”.</blockquote>\n\n"
+            f"<blockquote>— **ᴀxʙɪ ( ᴍy ᴏᴡɴᴇʀ )** 🥂</blockquote>"
         )
 
         await client.send_message(
@@ -261,7 +261,7 @@ async def start_command(client: Client, message: Message):
         return
 
 #===============================================================#
-# 10. ABOUT SEC CALLBACK HANDLERS
+# 10. HIGH END ANIME STYLE ABOUT CUSTOM CALLBACK HANDLERS
 #===============================================================#
 
 @Client.on_callback_query(filters.regex('^custom_about$'))
@@ -269,21 +269,21 @@ async def custom_about_callback(client: Client, callback_query: CallbackQuery):
     photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
     
     about_text = (
-        f"<a href='{photo_url}'>&#8203;</a>🍷 **AXBI FILE STORE NETWORK** 🍂\n\n"
+        f"<a href='{photo_url}'>&#8203;</a>🍷 **ᴀxʙɪ ꜰɪʟᴇ ꜱᴛᴏʀᴇ ɴᴇᴛᴡᴏʀᴋ** 🍂\n\n"
         "<blockquote>"
-        "● BOT NAME : JUSTFILES\n"
-        "● CREATOR  : AXBI\n"
-        "● LANGUAGE : PYTHON 3\n"
-        "● LIBRARY  : PYROGRAM ASYNC"
+        "● ʙᴏᴛ ɴᴀᴍᴇ : ᴊᴜꜱᴛꜰɪʟᴇꜱ\n"
+        "● ᴄʀᴇᴀᴛᴏʀ  : ᴀxʙɪ\n"
+        "● ʟᴀɴɢᴜᴀɢᴇ : ᴘyᴛʜᴏɴ 3\n"
+        "● ʟɪʙʀᴀʀʏ  : ᴘyʀᴏɢʀᴀᴍ ᴀꜱyɴᴄ"
         "</blockquote>\n\n"
-        "✨ *“A SIMPLE SHIELD AGAINST COPYRIGHT STRIKES, SECURING YOUR CHANNELS IN THE SHADOWS.”*\n\n"
-        "⚙️ **STATUS:** 🛡️ *100% ANTI-HACK HARDCODED SAFETY CORE ENABLED.*"
+        "✨ *“ᴀ sɪᴍᴘʟᴇ sʜɪᴇʟᴅ ᴀɢᴀɪɴsᴛ ᴄᴏᴘʏʀɪɢʜᴛ sᴛʀɪᴋes, sᴇᴄᴜʀɪɴɢ ʏᴏᴜʀ ᴄʜᴀɴɴᴇʟs ɪɴ ᴛʜᴇ sʜᴀᴅᴏᴡs.”*\n\n"
+        "⚙️ **ꜱᴛᴀᴛᴜ:** 🛡️ *100% ᴀɴᴛɪ-ʜᴀᴄᴋ ʜᴀʀᴅᴄᴏᴅᴇᴅ sᴀꜰᴇᴛy ᴄᴏʀᴇ ᴇɴᴀʙʟᴇᴅ.*"
     )
     
     await callback_query.message.edit_text(
         text=about_text,
         reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("• BACK •", callback_data="custom_back")]
+            [InlineKeyboardButton("• ʙᴀᴄᴋ •", callback_data="custom_back")]
         ]),
         disable_web_page_preview=False
     )
@@ -293,15 +293,15 @@ async def custom_back_callback(client: Client, callback_query: CallbackQuery):
     photo_url = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg"
     
     start_caption = (
-        f"<a href='{photo_url}'>&#8203;</a>**HELLO** {callback_query.from_user.mention} ,\n"
-        f"<blockquote>**I'M JUST A SIMPLE LINKS SHARE BOT.**</blockquote>\n"
-        f"<blockquote>“**I CAN SHARE CHANNEL LINKS TO KEEP ADMIN CHANNELS SAFE FROM COPYRIGHT**”.</blockquote>\n"
-        f"<blockquote>— **AXBI ( MY OWNER )** 🥂</blockquote>"
+        f"<a href='{photo_url}'>&#8203;</a>**ʜᴇʟʟᴏ** {callback_query.from_user.mention} 🍷🍂,\n"
+        f"<blockquote>**ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.**</blockquote>\n\n"
+        f"<blockquote>“**ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ**”.</blockquote>\n\n"
+        f"<blockquote>— **ᴀxʙɪ ( ᴍy ᴏᴡɴᴇʀ )** 🥂</blockquote>"
     )
     
-    buttons = [[InlineKeyboardButton("• ABOUT •", callback_data="custom_about")]]
+    buttons = [[InlineKeyboardButton("• ᴀʙᴏᴜᴛ •", callback_data="custom_about")]]
     if callback_query.from_user.id in client.admins:
-        buttons.insert(0, [InlineKeyboardButton("⛩️ SETTINGS PANEL ⛩️", callback_data="settings")])
+        buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ᴘᴀɴᴇʟ ⛩️", callback_data="settings")])
 
     await callback_query.message.edit_text(
         text=start_caption,
@@ -312,69 +312,4 @@ async def custom_back_callback(client: Client, callback_query: CallbackQuery):
 #===============================================================#
 
 @Client.on_message(filters.command('request') & filters.private)
-async def request_command(client: Client, message: Message):
-    user_id = message.from_user.id
-    is_admin = user_id in client.admins
-
-    if is_admin or user_id == OWNER_ID:
-        await message.reply_text("🔹 **You are my sensei!**\nThis command is only for users.")
-        return
-
-    is_user_premium = await client.mongodb.is_pro(user_id)
-
-    if not is_user_premium: 
-        BUTTON_URL = "https://t.me/hanime_arena/5"
-        reply_markup = InlineKeyboardMarkup([
-            [InlineKeyboardButton("💎 Upgrade to Premium", url=BUTTON_URL)]
-        ])
-        await message.reply(
-            "❌ **You are not a premium user.**\nUpgrade to premium to access this feature.",
-            reply_markup=reply_markup
-        )
-        return
-
-    if len(message.command) < 2:
-        await message.reply("⚠️ **Send me your request in this format:**\n`/request Your_Request_Here`")
-        return
-
-    requested = " ".join(message.command[1:])
-
-    owner_message = (
-        f"📩 **New Request from {message.from_user.mention}**\n\n"
-        f"🆔 User ID: `{user_id}`\n"
-        f"📝 Request: `{requested}`"
-    )
-
-    await client.send_message(OWNER_ID, owner_message)
-    await message.reply("✅ **Thanks for your request!**\nYour request will be reviewed soon. Please wait.")
-
-#===============================================================#
-
-@Client.on_message(filters.command('profile') & filters.private)
-async def my_plan(client: Client, message: Message):
-    user_id = message.from_user.id
-    is_admin = user_id in client.admins
-
-    if is_admin or user_id == OWNER_ID:
-        await message.reply_text("🔹 You're my sensei! This command is only for users.")
-        return
-    
-    is_user_premium = await client.mongodb.is_pro(user_id)
-
-    if is_user_premium:
-        await message.reply_text(
-            "**👤 Profile Information:**\n\n"
-            "🔸 Ads: Disabled\n"
-            "🔸 Plan: Premium\n"
-            "🔸 Request: Enabled\n\n"
-            "🌟 You're a Premium User!"
-        )
-    else:
-        await message.reply_text(
-            "**👤 Profile Information:**\n\n"
-            "🔸 Ads: Enabled\n"
-            "🔸 Plan: Free\n"
-            "🔸 Request: Disabled\n\n"
-            "🔓 Unlock Premium to get more benefits\n"
-            "Contact: @GetoPro"
-        )
+async def request_command(

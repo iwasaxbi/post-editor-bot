@@ -1,6 +1,7 @@
 from helper.helper_func import *
 from pyrogram import Client, filters
-from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
+from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
+from pyrogram.errors import FloodWait
 import humanize
 from config import MSG_EFFECT, OWNER_ID
 from plugins.shortner import get_short
@@ -232,7 +233,7 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # 9. Normal start message (Fully updated with your custom Fate font layout)
+    # 9. Normal start message
     else:
         buttons = [[InlineKeyboardButton("• ʜᴇʟᴘ •", callback_data="about"), InlineKeyboardButton("• ᴄʟᴏsᴇ •", callback_data='close')]]
         if user_id in client.admins:
@@ -240,7 +241,6 @@ async def start_command(client: Client, message: Message):
 
         photo = client.messages.get("START_PHOTO", "")
         
-        # Pure start text ko exact aapke diye font aur design block me dhala hai
         start_caption = (
             f"ʜᴇʟʟᴏ {message.from_user.mention} 🍷🍂,\n"
             f"<blockquote>**ɪ'ᴍ ᴊᴜsᴛ ᴀ sɪᴍᴘʟᴇ ʟɪɴᴋs sʜᴀʀᴇ ʙᴏᴛ.**</blockquote>\n\n"
@@ -333,3 +333,111 @@ async def my_plan(client: Client, message: Message):
             f"🔓 ᴜɴʟᴏᴄᴋ ᴘʀᴇᴍɪᴜᴍ ᴛᴏ ɢᴇᴛ ᴍᴏʀᴇ ʙᴇɴᴇғɪᴛs\n"
             f"ᴄᴏɴᴛᴀᴄᴛ: @PROAXBI"
         )
+
+#========================== CALLBACK QUERIES ==========================#
+
+@Client.on_callback_query(filters.regex(r'^about$'))
+async def about_callback(client: Client, callback_query: CallbackQuery):
+    about_text = (
+        "<blockquote>🍁 **ᴀʙᴏᴜᴛ ᴛʜɪs ʙᴏᴛ** 🍷\n\n"
+        "❝ᴏʏᴀ ᴏʏᴀ? sᴏ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ᴋɴᴏᴡ ʜᴏᴡ ᴛʜɪs sʏsᴛᴇᴍ ᴡᴏʀᴋs? ɪᴛ ꜰᴏʟʟᴏᴡs ᴀ sᴛʀɪᴄᴛ ᴀɴᴅ sɪᴍᴘʟᴇ ᴘʀᴏᴛᴏᴄᴏʟ.❞ 🌌✨\n\n"
+        "⚙️ **ʜᴏᴡ ɪᴛ ᴡᴏʀᴋs (ɪɴ ᴅᴇᴛᴀɪʟ):**\n\n"
+        "● **sᴛᴇᴘ 1: ᴄʟɪᴄᴋ ᴛʜᴇ ʟɪɴᴋ** 📜\n"
+        "ʏᴏᴜ ɴᴇᴇᴅ ᴛᴏ ᴄʟɪᴄᴋ ᴏɴ ᴀ sʜᴀʀᴇᴅ ʙᴏᴛ ʟɪɴᴋ ꜰʀᴏᴍ ᴀɴʏ ᴄʜᴀɴɴᴇʟ. ᴛʜɪs ʟɪɴᴋ ᴄᴏɴᴛᴀɪɴs ᴀ sᴇᴄʀᴇᴛ ᴄᴏᴅᴇ ꜰᴏʀ ʏᴏᴜʀ ꜰɪʟᴇs.\n\n"
+        "● **sᴛᴇᴘ 2: sᴛᴀʀᴛ ᴛʜᴇ ʙᴏᴛ** 🚀\n"
+        "ᴡʜᴇɴ ʏᴏᴜ ᴄʟɪᴄᴋ ᴛʜᴇ ʟɪɴᴋ, ɪᴛ ᴡɪʟʟ ᴏᴘᴇɴ ᴛʜɪs ᴄʜᴀᴛ. ᴊᴜsᴛ ᴘʀᴇss ᴛʜᴇ **sᴛᴀʀᴛ** ʙᴜᴛᴛᴏɴ ᴛᴏ ᴀᴄᴛɪᴠᴀᴛᴇ ᴛʜᴇ sʏsᴛᴇᴍ.\n\n"
+        "● **sᴛᴇᴘ 3: ꜰɪʟᴇ ᴅᴇʟɪᴠᴇʀʏ** 📦\n"
+        "ᴛʜᴇ ʙᴏᴛ ᴡɪʟʟ ɪɴsᴛᴀɴᴛʟʏ ꜰᴇᴛᴄʜ ʏᴏᴜʀ ꜰɪʟᴇs ꜰʀᴏᴍ ᴏᴜʀ sᴇᴄᴜʀᴇ ᴅᴀᴛᴀʙᴀsᴇ ᴠᴀᴜʟᴛ ᴀɴᴅ sᴇɴᴅ ᴛʜᴇᴍ ᴅɪʀᴇᴄᴛʟʏ ᴛᴏ ʏᴏᴜ.\n\n"
+        "● **sᴛᴇᴘ 4: ᴀᴜᴛᴏ-ᴅᴇʟᴇᴛᴇ** ⏳\n"
+        "ᴛʜᴇ ʙᴏᴛ ᴡɪʟʟ ᴀᴜᴛᴏᴍᴀᴛɪᴄᴀʟʟʏ ᴅᴇʟᴇᴛᴇ ᴛʜᴇ sᴇɴᴛ ꜰɪʟᴇs ᴀꜰᴛᴇʀ sᴏᴍᴇ ᴛɪᴍᴇ. sᴏ, ᴍᴀᴋᴇ sᴜʀᴇ ᴛᴏ ꜰᴏʀᴡᴀʀᴅ ᴛʜᴇᴍ ǫᴜɪᴄᴋʟʏ!\n\n"
+        "*“ɢᴜᴀʀᴅɪɴɢ ʏᴏᴜʀ ᴄʜᴀɴɴᴇʟs ꜰʀᴏᴍ ᴛʜᴇ sʜᴀᴅᴏᴡs ᴡɪᴛʜ ᴀʙsᴏʟᴜᴛᴇ ᴘʀᴇᴄɪsɪᴏɴ.”* 🛡️\n\n"
+        "• **ᴍᴀɴᴀɢᴇᴅ ʙʏ** : @PROAXBI\n"
+        "— **ʜᴏsᴛᴇᴅ ʙʏ ᴀxʙɪ** 🥂</blockquote>"
+    )
+    back_button = [[InlineKeyboardButton("• ʙᴀᴄᴋ •", callback_data="back_to_start")]]
+    await callback_query.message.edit_text(text=about_text, reply_markup=InlineKeyboardMarkup(back_button))
+
+@Client.on_callback_query(filters.regex(r'^back_to_start$'))
+async def back_to_start_callback(client: Client, callback_query: CallbackQuery):
+    user_id = callback_query.from_user.id
+    buttons = [[InlineKeyboardButton("• ʜᴇʟᴘ •", callback_data="about"), InlineKeyboardButton("• ᴄʟᴏsᴇ •", callback_data='close')]]
+    if user_id in client.admins:
+        buttons.insert(0, [InlineKeyboardButton("⛩️ sᴇᴛᴛɪɴɢs ⛩️", callback_data="settings")])
+        
+    start_caption = (
+        f"ʜᴇʟʟᴏ {callback_query.from_user.mention} 🍷🍂,\n"
+        f"<blockquote>**ɪ'ᴍ ᴊᴜsᴛ ᴀ sɪᴍᴘʟᴇ ʟɪɴᴋs sʜᴀʀᴇ ʙᴏᴛ.**</blockquote>\n\n"
+        f"<blockquote>**❝ɪ ᴄᴀɴ sʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋs ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟs sᴀғᴇ ғʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ❞.**</blockquote>\n\n"
+        f"<blockquote>— **ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ)** 🥂</blockquote>"
+    )
+    await callback_query.message.edit_text(text=start_caption, reply_markup=InlineKeyboardMarkup(buttons))
+
+@Client.on_callback_query(filters.regex(r'^settings$'))
+async def settings_callback(client: Client, callback_query: CallbackQuery):
+    user_id = callback_query.from_user.id
+    if user_id not in client.admins and user_id != OWNER_ID:
+        return await callback_query.answer("❌ ᴛʜɪs ᴘᴀɴᴇʟ ɪs ᴏɴʟʏ ꜰᴏʀ sᴇɴsᴇɪ!", show_alert=True)
+        
+    shortner_status = "🟢 ᴇɴᴀʙʟᴇᴅ" if getattr(client, 'shortner_enabled', True) else "🔴 ᴅɪsᴀʙʟᴇᴅ"
+    protect_status = "🟢 ᴏɴ" if getattr(client, 'protect', False) else "🔴 ᴏꜰꜰ"
+    auto_del_time = f"⏱️ {client.auto_del}s" if getattr(client, 'auto_del', 0) > 0 else "🔴 ᴏꜰꜰ"
+
+    settings_text = (
+        "<blockquote>⛩️ **ᴍᴀsᴛᴇʀ sᴇᴛᴛɪɴɢs ᴘᴀɴᴇʟ** ⛩️\n\n"
+        "❝ᴡᴇʟᴄᴏᴍᴇ ʙᴀᴄᴋ, sᴇɴsᴇɪ. ʜᴇʀᴇ ʏᴏᴜ ᴄᴀɴ ᴄᴏɴᴛʀᴏʟ ᴛʜᴇ ᴄᴏʀᴇ ꜰᴜɴᴄᴛɪᴏɴs ᴏꜰ ʏᴏᴜʀ sʏsᴛᴇᴍ ɪɴ ʀᴇᴀʟ-ᴛɪᴍᴇ.❞\n\n"
+        "⚙️ **<b>ᴄᴜʀʀᴇɴᴛ ᴄᴏɴꜰɪɢᴜʀᴀᴛɪᴏɴ:</b>**\n"
+        f"● **sʜᴏʀᴛᴇɴᴇʀ :** {shortner_status}\n"
+        f"● **ꜰɪʟᴇ ᴘʀᴏᴛᴇᴄᴛ :** {protect_status}\n"
+        f"● **ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇ :** {auto_del_time}</blockquote>"
+    )
+    buttons = [
+        [
+            InlineKeyboardButton("• sʜᴏʀᴛᴇɴᴇʀ •", callback_data="toggle_shortner"),
+            InlineKeyboardButton("• ᴘʀᴏᴛᴇᴄᴛ •", callback_data="toggle_protect")
+        ],
+        [InlineKeyboardButton("• ʙᴀᴄᴋ ᴛᴏ ᴍᴇɴᴜ •", callback_data="back_to_start")]
+    ]
+    await callback_query.message.edit_text(text=settings_text, reply_markup=InlineKeyboardMarkup(buttons))
+
+@Client.on_callback_query(filters.regex(r'^toggle_shortner$|^toggle_protect$'))
+async def toggles_callback(client: Client, callback_query: CallbackQuery):
+    user_id = callback_query.from_user.id
+    if user_id not in client.admins and user_id != OWNER_ID:
+        return await callback_query.answer("❌ ᴀᴄᴄᴇss ᴅᴇɴɪᴇᴅ!", show_alert=True)
+        
+    data = callback_query.data
+    if data == "toggle_shortner":
+        current = getattr(client, 'shortner_enabled', True)
+        client.shortner_enabled = not current
+        await callback_query.answer("⚙️ sʜᴏʀᴛɴᴇʀ sᴛᴀᴛᴜs ᴜᴘᴅᴀᴛᴇᴅ!")
+    elif data == "toggle_protect":
+        current = getattr(client, 'protect', False)
+        client.protect = not current
+        await callback_query.answer("🛡️ ᴘʀᴏᴛᴇᴄᴛ sᴛᴀᴛᴜs ᴜᴘᴅᴀᴛᴇᴅ!")
+        
+    # Refresh settings panel dynamically
+    shortner_status = "🟢 ᴇɴᴀʙʟᴇᴅ" if getattr(client, 'shortner_enabled', True) else "🔴 ᴅɪsᴀʙʟᴇᴅ"
+    protect_status = "🟢 ᴏɴ" if getattr(client, 'protect', False) else "🔴 ᴏꜰꜰ"
+    auto_del_time = f"⏱️ {client.auto_del}s" if getattr(client, 'auto_del', 0) > 0 else "🔴 ᴏꜰꜰ"
+
+    settings_text = (
+        "<blockquote>⛩️ **ᴍᴀsᴛᴇʀ sᴇᴛᴛɪɴɢs ᴘᴀɴᴇʟ** ⛩️\n\n"
+        "❝ᴡᴇʟᴄᴏᴍᴇ ʙᴀᴄᴋ, sᴇɴsᴇɪ. ʜᴇʀᴇ ʏᴏᴜ ᴄᴀɴ ᴄᴏɴᴛʀᴏʟ ᴛʜᴇ ᴄᴏʀᴇ ꜰᴜɴᴄᴛɪᴏɴs ᴏꜰ ʏᴏᴜʀ sʏsᴛᴇᴍ ɪɴ ʀᴇᴀʟ-ᴛɪᴍᴇ.❞\n\n"
+        "⚙️ **<b>ᴄᴜʀʀᴇɴᴛ ᴄᴏɴꜰɪɢᴜʀᴀᴛɪᴏɴ:</b>**\n"
+        f"● **sʜᴏʀᴛᴇɴᴇʀ :** {shortner_status}\n"
+        f"● **ꜰɪʟᴇ ᴘʀᴏᴛᴇᴄᴛ :** {protect_status}\n"
+        f"● **ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇ :** {auto_del_time}</blockquote>"
+    )
+    buttons = [
+        [
+            InlineKeyboardButton("• sʜᴏʀᴛᴇɴᴇʀ •", callback_data="toggle_shortner"),
+            InlineKeyboardButton("• ᴘʀᴏᴛᴇᴄᴛ •", callback_data="toggle_protect")
+        ],
+        [InlineKeyboardButton("• ʙᴀᴄᴋ ᴛᴏ ᴍᴇɴᴜ •", callback_data="back_to_start")]
+    ]
+    await callback_query.message.edit_text(text=settings_text, reply_markup=InlineKeyboardMarkup(buttons))
+
+@Client.on_callback_query(filters.regex(r'^close$'))
+async def close_callback(client: Client, callback_query: CallbackQuery):
+    await callback_query.message.delete()
+    await callback_query.answer("ᴄʟᴏsᴇᴅ!")

@@ -1,8 +1,10 @@
-
 import asyncio
 from bot import Bot, web_app
 from pyrogram import compose
 from config import *
+
+# Safe fallback if missing in config
+if 'AUTO_DEL' not in globals(): AUTO_DEL = 300
 
 async def main():
     app = []

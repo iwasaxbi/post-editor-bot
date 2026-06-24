@@ -27,7 +27,7 @@ DB_NAME = "axbi_db"
 FSUBS = [] 
 
 # Database Channel (Primary)
-DB_CHANNEL = 0    # Abhi channel nahi hai toh 0 hai, baad me badal lena
+DB_CHANNEL = -1004381713506 # Abhi channel nahi hai toh 0 hai, baad me badal lena
 
 # Admin IDs
 ADMINS = [7699908655]

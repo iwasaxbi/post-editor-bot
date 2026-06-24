@@ -231,7 +231,7 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # 9. START INTERFACE (Using Super-Stable Telegraph CDN Mirror to bypass ISP blocks)
+    # 9. START INTERFACE (With Premium Aesthetic Font Layout)
     else:
         buttons = [
             [
@@ -241,13 +241,13 @@ async def start_command(client: Client, message: Message):
         if user_id in client.admins:
             buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ᴘᴀɴᴇʟ ⛩️", callback_data="settings")])
 
-        # Mirror link generated directly on Telegram CDN graph/telegra domain to avoid regional ISP blocks
-        photo = "https://telegra.ph/file/bc0d8b4bc797be23feefc.jpg" 
+        # High Quality Adjusted Makima Landscape Widescreen
+        photo = "https://telegra.ph/file/0c91ba5f221469e3da409.jpg" 
         
         start_caption = (
             f"ʜᴇʟʟᴏ {message.from_user.mention} 🍷🍂,\n"
             f"<blockquote>ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.</blockquote>\n\n"
-            f"<blockquote>“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.</blockquote>\n\n"
+            f"<blockquote>“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀ ᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.</blockquote>\n\n"
             f"<blockquote>— ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ) 🥂</blockquote>"
         )
 
@@ -269,21 +269,22 @@ async def start_command(client: Client, message: Message):
         return
 
 #===============================================================#
-# 10. HIGH END ANIME STYLE ABOUT CUSTOM CALLBACK HANDLERS
+# 10. HIGH END FATE BOT STYLE ABOUT CUSTOM CALLBACK HANDLERS (No Preview Card Glitch)
 #===============================================================#
 
 @Client.on_callback_query(filters.regex('^custom_about$'))
 async def custom_about_callback(client: Client, callback_query: CallbackQuery):
+    # Fixed: Removed absolute clickable markdown user link to eliminate the profile preview pop-up card underneath
     about_text = (
         "🍷 **ᴀxʙɪ ꜰɪʟᴇ ꜱᴛᴏʀᴇ ɴᴇᴛᴡᴏʀᴋ** 🍂\n\n"
         "<blockquote>"
         "● ʙᴏᴛ ɴᴀᴍᴇ : ᴊᴜꜱᴛꜰɪʟᴇꜱ\n"
-        "● ᴄʀᴇᴀᴛᴏʀ  : [ᴀxʙɪ](https://t.me/GetoPro)\n"
-        "● ʟᴀɴɢᴜᴀɢᴇ : ᴘʏᴛʜᴏɴ 3\n"
-        "● ʟɪʙʀᴀʀʏ  : ᴘʏʀᴏɢʀᴀᴍ ᴀꜱʏɴᴄ"
+        "● ᴄʀᴇᴀᴛᴏʀ  : ᴀxʙɪ\n"
+        "● ʟᴀɴɢᴜᴀɢᴇ : ᴘyᴛʜᴏɴ 3\n"
+        "● ʟɪʙʀᴀʀʏ  : ᴘyʀᴏɢʀᴀᴍ ᴀꜱyɴᴄ"
         "</blockquote>\n\n"
         "✨ *“ᴀ sɪᴍᴘʟᴇ sʜɪᴇʟᴅ ᴀɢᴀɪɴsᴛ ᴄᴏᴘʏʀɪɢʜᴛ sᴛʀɪᴋᴇs, sᴇᴄᴜʀɪɴɢ ʏᴏᴜʀ ᴄʜᴀɴɴᴇʟs ɪɴ ᴛʜᴇ sʜᴀᴅᴏᴡs.”*\n\n"
-        "⚙️ **ꜱᴛᴀᴛᴜꜱ:** 🛡️ *100% Anti-Hack Hardcoded Safety Core Enabled.*"
+        "⚙️ **ꜱᴛᴀᴛᴜꜱ:** 🛡️ *100% ᴀɴᴛɪ-ʜᴀᴄᴋ ʜᴀʀᴅᴄᴏᴅᴇᴅ sᴀꜰᴇᴛy ᴄᴏʀᴇ ᴇɴᴀʙʟᴇᴅ.*"
     )
     
     await callback_query.message.edit_caption(
@@ -298,7 +299,7 @@ async def custom_back_callback(client: Client, callback_query: CallbackQuery):
     start_caption = (
         f"ʜᴇʟʟᴏ {callback_query.from_user.mention} 🍷🍂,\n"
         f"<blockquote>ɪ'ᴍ ᴊᴜꜱᴛ ᴀ ꜱɪᴍᴘʟᴇ ʟɪɴᴋꜱ ꜱʜᴀʀᴇ ʙᴏᴛ.</blockquote>\n\n"
-        f"<blockquote>“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.</blockquote>\n\n"
+        f"<blockquote>“ɪ ᴄᴀɴ ꜱʜᴀʀᴇ ᴄʜᴀɴɴᴇʟ ʟɪɴᴋꜱ ᴛᴏ ᴋᴇᴇᴘ ᴀ ᴅᴍɪɴ ᴄʜᴀɴɴᴇʟꜱ ꜱᴀꜰᴇ ꜰʀᴏᴍ ᴄᴏᴘʏʀɪɢʜᴛ”.</blockquote>\n\n"
         f"<blockquote>— ᴀxʙɪ (ᴍʏ ᴏᴡɴᴇʀ) 🥂</blockquote>"
     )
     

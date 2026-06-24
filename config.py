@@ -20,7 +20,7 @@ API_HASH = "76378534b0295cbf270b35e088c3f314"
 WORKERS = 5
 
 # Database Configuration
-DB_URI = "mongodb+srv://axbiuser:Insaneavii9%40@cluster0.ii9tdbq.mongodb.net/?appName=Cluster0"
+DB_URI = DB_URI = "mongodb+srv://axbiuser:Insaneavii9%40@cluster0.ii9tdbq.mongodb.net/?appName=Cluster0&tlsAllowInvalidCertificates=true"
 DB_NAME = "axbi_db"
 
 # Force Subscription Channels [channel_id, request_enabled, timer_in_minutes]

@@ -524,7 +524,15 @@ async def texts(client, query):
 
 @Client.on_callback_query(filters.regex('^rm_start_photo$'))
 async def rm_start_photo(client, query):
+    # FIX (persistence): previously this only cleared the in-memory dict
+    # (client.messages['START_PHOTO'] = ''), which is lost on every bot
+    # restart. Now it also clears the value in MongoDB via
+    # update_message_setting, so the removal is permanent.
     client.messages['START_PHOTO'] = ''
+    try:
+        await client.mongodb.update_message_setting('START_PHOTO', '')
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(f"Failed to persist START_PHOTO removal to database: {e}")
     await query.answer()
     await photos(client, query)
 
@@ -532,7 +540,13 @@ async def rm_start_photo(client, query):
 
 @Client.on_callback_query(filters.regex('^rm_fsub_photo$'))
 async def rm_fsub_photo(client, query):
+    # FIX (persistence): same issue as rm_start_photo — now also persisted
+    # to MongoDB so it survives a restart.
     client.messages['FSUB_PHOTO'] = ''
+    try:
+        await client.mongodb.update_message_setting('FSUB_PHOTO', '')
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(f"Failed to persist FSUB_PHOTO removal to database: {e}")
     await query.answer()
     await photos(client, query)
 
@@ -551,10 +565,36 @@ __Enter new link of start image or send the photo, or wait for 60 second timeout
         res = await client.listen(user_id=query.from_user.id, filters=(filters.text|filters.photo), timeout=60)
         if res.text and res.text.startswith('https://' or 'http://'):
             client.messages['START_PHOTO'] = res.text
+            # FIX (persistence): this value used to live only in
+            # client.messages (RAM). On restart, bot.py reloads messages
+            # from MongoDB and this change would be lost / overwritten.
+            # Now we also save it to MongoDB so it persists.
+            try:
+                await client.mongodb.update_message_setting('START_PHOTO', res.text)
+            except Exception as e:
+                client.LOGGER(__name__, client.name).warning(f"Failed to persist START_PHOTO to database: {e}")
             return await query.message.edit_text("**This link has been set at the place of start photo!!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'photos')]]))
         elif res.photo:
-            loc = await res.download()
+            # FIX (persistence): previously this called res.download(),
+            # which saves the photo to a LOCAL DISK file and stores that
+            # file path as START_PHOTO. On platforms with ephemeral
+            # storage (e.g. HuggingFace Spaces / many container hosts),
+            # the disk resets on every restart — so even though the path
+            # string was saved, the actual file would be gone, and
+            # send_photo() would fail trying to read a missing file.
+            #
+            # Fix: use Telegram's own file_id instead. Telegram keeps the
+            # uploaded photo on its servers indefinitely, and file_id is
+            # just a string reference to it — pyrogram's send_photo()
+            # accepts a file_id directly in place of a path or URL. This
+            # means the photo survives bot restarts AND disk resets, with
+            # no local download needed at all.
+            loc = res.photo.file_id
             client.messages['START_PHOTO'] = loc
+            try:
+                await client.mongodb.update_message_setting('START_PHOTO', loc)
+            except Exception as e:
+                client.LOGGER(__name__, client.name).warning(f"Failed to persist START_PHOTO to database: {e}")
             return await query.message.edit_text("**This image has been set as the starting image!!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'photos')]]))
         else:
             return await query.message.edit_text("**Invalid Photo or Link format!!**\n__If you're sending the link of any image it must starts with either 'http' or 'https'!__", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'photos')]]))
@@ -576,10 +616,23 @@ __Enter new link of fsub image or send the photo, or wait for 60 second timeout 
         res = await client.listen(user_id=query.from_user.id, filters=(filters.text|filters.photo), timeout=60)
         if res.text and res.text.startswith('https://' or 'http://'):
             client.messages['FSUB_PHOTO'] = res.text
+            # FIX (persistence): same issue as add_start_photo — now also
+            # saved to MongoDB so it survives a restart.
+            try:
+                await client.mongodb.update_message_setting('FSUB_PHOTO', res.text)
+            except Exception as e:
+                client.LOGGER(__name__, client.name).warning(f"Failed to persist FSUB_PHOTO to database: {e}")
             return await query.message.edit_text("**This link has been set at the place of fsub photo!!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'photos')]]))
         elif res.photo:
-            loc = await res.download()
+            # FIX (persistence): same fix as add_start_photo — use
+            # Telegram's file_id instead of downloading to local disk,
+            # so the photo survives restarts even on ephemeral storage.
+            loc = res.photo.file_id
             client.messages['FSUB_PHOTO'] = loc
+            try:
+                await client.mongodb.update_message_setting('FSUB_PHOTO', loc)
+            except Exception as e:
+                client.LOGGER(__name__, client.name).warning(f"Failed to persist FSUB_PHOTO to database: {e}")
             return await query.message.edit_text("**This image has been set as the force sub image!!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'photos')]]))
         else:
             return await query.message.edit_text("**Invalid Photo or Link format!!**\n__If you're sending the link of any image it must starts with either 'http' or 'https'!__", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'photos')]]))

@@ -239,10 +239,12 @@ async def start_command(client: Client, message: Message):
 
     # 9. Normal start message
     else:
-        buttons = [[InlineKeyboardButton("Help", callback_data="about"), InlineKeyboardButton("Close", callback_data='close')]]
-        if user_id in client.admins:
-            buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ⛩️", callback_data="settings")])
-
+        buttons = [
+    [InlineKeyboardButton("⚜️ ꜰᴇᴀᴛᴜʀᴇꜱ", callback_data="help_page_1"), InlineKeyboardButton("ℹ️ ᴀʙᴏᴜᴛ", callback_data="about"), InlineKeyboardButton("✖️ ᴄʟᴏꜱᴇ", callback_data='close')]
+]
+if user_id in client.admins:
+    buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ⛩️", callback_data="settings")])
+    
         # FIX (random photo): START pe random pool se photo pick karo.
         # Agar START pool empty hai to START_PHOTO fallback use hoga.
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")

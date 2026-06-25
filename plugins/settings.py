@@ -201,19 +201,17 @@ __sᴇɴᴅ ᴛʜᴇ ᴄʜᴀɴɴᴇʟ ɪᴅ (ɴᴇɢᴀᴛɪᴠᴇ ɪɴᴛᴇɢ
             # Add channel to database
             channel_data = {
                 'name': chat.title,
-                'is_primary': len(db_channels) == 0,  # First channel becomes primary
+                'is_primary': len(db_channels) == 0,
                 'is_active': True,
                 'added_by': query.from_user.id
             }
             
             await client.mongodb.add_db_channel(channel_id, channel_data)
             
-            # Update client attributes
             if not hasattr(client, 'db_channels'):
                 client.db_channels = {}
             client.db_channels[str(channel_id)] = channel_data
             
-            # Set as primary if it's the first channel
             if channel_data['is_primary']:
                 client.primary_db_channel = channel_id
                 await client.mongodb.set_primary_db_channel(channel_id)
@@ -282,12 +280,10 @@ async def rm_db_channel(client, query):
             return await query.message.edit_text(f"**❌ Channel `{channel_id}` is not in the DB channels list!**", 
                                                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'db_channels')]]))
         
-        # Check if trying to remove primary channel
         if db_channels[str(channel_id)].get('is_primary', False) and len(db_channels) > 1:
             return await query.message.edit_text("**❌ Cannot remove primary channel!**\n\n__Please set another channel as primary first.__", 
                                                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'db_channels')]]))
         
-        # Remove from database and client
         channel_name = db_channels[str(channel_id)].get('name', 'Unknown')
         await client.mongodb.remove_db_channel(channel_id)
         del client.db_channels[str(channel_id)]
@@ -339,15 +335,13 @@ async def set_primary_db(client, query):
             return await query.message.edit_text(f"**❌ Channel `{channel_id}` is not in the DB channels list!**", 
                                                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'db_channels')]]))
         
-        # Set as primary
         await client.mongodb.set_primary_db_channel(channel_id)
         
-        # Update client attributes
         for ch_id, ch_data in client.db_channels.items():
             ch_data['is_primary'] = (int(ch_id) == channel_id)
         
         client.primary_db_channel = channel_id
-        client.db = channel_id  # Update current db reference
+        client.db = channel_id
         
         channel_name = db_channels[str(channel_id)].get('name', 'Unknown')
         await query.message.edit_text(f"**✅ Primary database channel updated!**\n\n**New Primary:** `{channel_name}` (`{channel_id}`)", 
@@ -397,13 +391,10 @@ async def toggle_db_status(client, query):
             return await query.message.edit_text(f"**❌ Channel `{channel_id}` is not in the DB channels list!**", 
                                                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'db_channels')]]))
         
-        # Toggle status
         new_status = await client.mongodb.toggle_db_channel_status(channel_id)
         
         if new_status is not None:
-            # Update client attributes
             client.db_channels[str(channel_id)]['is_active'] = new_status
-            
             channel_name = db_channels[str(channel_id)].get('name', 'Unknown')
             status_text = "🟢 Active" if new_status else "🔴 Inactive"
             await query.message.edit_text(f"**✅ Channel status updated!**\n\n**Channel:** `{channel_name}` (`{channel_id}`)\n**New Status:** {status_text}", 
@@ -438,32 +429,280 @@ __Use the appropriate button below to add or remove an admin based on your needs
 
 @Client.on_callback_query(filters.regex("^photos$"))
 async def photos(client, query):
-    msg = f"""<blockquote>**Force Subscription Settings:**</blockquote>
-**Start Photo:** `{client.messages.get("START_PHOTO", "None")}`
-**Force Sub Photo:** `{client.messages.get('FSUB_PHOTO', 'None')}`
+    # FIX (random photos): Pool count bhi show karo
+    try:
+        start_pool_count = len(await client.mongodb.get_random_photos("START"))
+        fsub_pool_count = len(await client.mongodb.get_random_photos("FSUB"))
+        home_pool_count = len(await client.mongodb.get_random_photos("HOME"))
+        about_pool_count = len(await client.mongodb.get_random_photos("ABOUT"))
+    except Exception:
+        start_pool_count = fsub_pool_count = home_pool_count = about_pool_count = 0
 
-__Use the appropriate button below to add or remove any admin based on your needs!__
+    msg = f"""<blockquote>**Photos Settings:**</blockquote>
+**Start Photo (Single):** `{client.messages.get("START_PHOTO", "None") or "None"}`
+**Force Sub Photo (Single):** `{client.messages.get('FSUB_PHOTO', 'None') or "None"}`
+
+**Random Photos Pool:**
+• Start Pool: `{start_pool_count}` photos
+• FSub Pool: `{fsub_pool_count}` photos
+• Home Pool: `{home_pool_count}` photos
+• About Pool: `{about_pool_count}` photos
+
+__Single photo is used as fallback when random pool is empty.__
 """
     reply_markup = InlineKeyboardMarkup([
-    [
-        InlineKeyboardButton(
-            ('ꜱᴇᴛ' if client.messages.get("START_PHOTO", "") == "" else 'ᴄʜᴀɴɢᴇ') + '\nꜱᴛᴀʀᴛ ᴘʜᴏᴛᴏ', 
-            callback_data='add_start_photo'
-        ),
-        InlineKeyboardButton(
-            ('ꜱᴇᴛ' if client.messages.get("FSUB_PHOTO", "") == "" else 'ᴄʜᴀɴɢᴇ') + '\nꜰꜱᴜʙ ᴘʜᴏᴛᴏ', 
-            callback_data='add_fsub_photo'
-        )
-    ],
-    [
-        InlineKeyboardButton('ʀᴇᴍᴏᴠᴇ\nꜱᴛᴀʀᴛ ᴘʜᴏᴛᴏ', callback_data='rm_start_photo'),
-        InlineKeyboardButton('ʀᴇᴍᴏᴠᴇ\nꜰꜱᴜʙ ᴘʜᴏᴛᴏ', callback_data='rm_fsub_photo')
-    ],
-    [InlineKeyboardButton('◂ ʙᴀᴄᴋ', callback_data='settings')]
-
+        [
+            InlineKeyboardButton(
+                ('ꜱᴇᴛ' if client.messages.get("START_PHOTO", "") == "" else 'ᴄʜᴀɴɢᴇ') + '\nꜱᴛᴀʀᴛ ᴘʜᴏᴛᴏ',
+                callback_data='add_start_photo'
+            ),
+            InlineKeyboardButton(
+                ('ꜱᴇᴛ' if client.messages.get("FSUB_PHOTO", "") == "" else 'ᴄʜᴀɴɢᴇ') + '\nꜰꜱᴜʙ ᴘʜᴏᴛᴏ',
+                callback_data='add_fsub_photo'
+            )
+        ],
+        [
+            InlineKeyboardButton('ʀᴇᴍᴏᴠᴇ\nꜱᴛᴀʀᴛ ᴘʜᴏᴛᴏ', callback_data='rm_start_photo'),
+            InlineKeyboardButton('ʀᴇᴍᴏᴠᴇ\nꜰꜱᴜʙ ᴘʜᴏᴛᴏ', callback_data='rm_fsub_photo')
+        ],
+        # NEW: Random photos pool manage karne ke buttons
+        [InlineKeyboardButton('🎲 ʀᴀɴᴅᴏᴍ ᴘʜᴏᴛᴏs ᴘᴏᴏʟ', callback_data='random_photos_menu')],
+        [InlineKeyboardButton('◂ ʙᴀᴄᴋ', callback_data='settings')]
     ])
     await query.message.edit_text(msg, reply_markup=reply_markup)
     return
+
+#===============================================================#
+
+# NEW: Random photos pool ka menu
+@Client.on_callback_query(filters.regex("^random_photos_menu$"))
+async def random_photos_menu(client, query):
+    if not query.from_user.id in client.admins:
+        return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
+    await query.answer()
+
+    try:
+        start_count = len(await client.mongodb.get_random_photos("START"))
+        fsub_count = len(await client.mongodb.get_random_photos("FSUB"))
+        home_count = len(await client.mongodb.get_random_photos("HOME"))
+        about_count = len(await client.mongodb.get_random_photos("ABOUT"))
+    except Exception:
+        start_count = fsub_count = home_count = about_count = 0
+
+    msg = f"""<blockquote>🎲 ʀᴀɴᴅᴏᴍ ᴘʜᴏᴛᴏs ᴘᴏᴏʟ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ</blockquote>
+
+›› **ꜱᴛᴀʀᴛ ᴘᴏᴏʟ:** `{start_count}` photos
+›› **ꜰꜱᴜʙ ᴘᴏᴏʟ:** `{fsub_count}` photos
+›› **ʜᴏᴍᴇ ᴘᴏᴏʟ:** `{home_count}` photos
+›› **ᴀʙᴏᴜᴛ ᴘᴏᴏʟ:** `{about_count}` photos
+
+__Select the pool you want to manage:__
+"""
+    reply_markup = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(f'ꜱᴛᴀʀᴛ ({start_count})', callback_data='rp_manage_START'),
+            InlineKeyboardButton(f'ꜰꜱᴜʙ ({fsub_count})', callback_data='rp_manage_FSUB'),
+        ],
+        [
+            InlineKeyboardButton(f'ʜᴏᴍᴇ ({home_count})', callback_data='rp_manage_HOME'),
+            InlineKeyboardButton(f'ᴀʙᴏᴜᴛ ({about_count})', callback_data='rp_manage_ABOUT'),
+        ],
+        [InlineKeyboardButton('◂ ʙᴀᴄᴋ', callback_data='photos')]
+    ])
+    await query.message.edit_text(msg, reply_markup=reply_markup)
+
+#===============================================================#
+
+# NEW: Specific pool manage karo (add/remove/view/clear)
+@Client.on_callback_query(filters.regex(r"^rp_manage_(START|FSUB|HOME|ABOUT)$"))
+async def rp_manage_pool(client, query):
+    if not query.from_user.id in client.admins:
+        return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
+    await query.answer()
+
+    photo_type = query.data.split("_")[-1]  # START / FSUB / HOME / ABOUT
+
+    try:
+        pool = await client.mongodb.get_random_photos(photo_type)
+    except Exception:
+        pool = []
+
+    pool_display = ""
+    for i, pid in enumerate(pool, 1):
+        # file_id ya url truncate karke show karo
+        short = pid[:30] + "..." if len(pid) > 30 else pid
+        pool_display += f"`{i}.` `{short}`\n"
+    if not pool_display:
+        pool_display = "_Pool is empty_"
+
+    msg = f"""<blockquote>🎲 {photo_type} ʀᴀɴᴅᴏᴍ ᴘᴏᴏʟ</blockquote>
+
+›› **ᴛᴏᴛᴀʟ ᴘʜᴏᴛᴏs:** `{len(pool)}`
+
+**ᴘᴏᴏʟ ʟɪsᴛ:**
+{pool_display}
+"""
+    reply_markup = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton('➕ ᴀᴅᴅ ᴘʜᴏᴛᴏ', callback_data=f'rp_add_{photo_type}'),
+            InlineKeyboardButton('➖ ʀᴇᴍᴏᴠᴇ ᴘʜᴏᴛᴏ', callback_data=f'rp_rm_{photo_type}'),
+        ],
+        [InlineKeyboardButton('🗑 ᴄʟᴇᴀʀ ᴀʟʟ', callback_data=f'rp_clear_{photo_type}')],
+        [InlineKeyboardButton('◂ ʙᴀᴄᴋ', callback_data='random_photos_menu')]
+    ])
+    await query.message.edit_text(msg, reply_markup=reply_markup)
+
+#===============================================================#
+
+# NEW: Pool me photo add karo
+@Client.on_callback_query(filters.regex(r"^rp_add_(START|FSUB|HOME|ABOUT)$"))
+async def rp_add_photo(client, query):
+    if not query.from_user.id in client.admins:
+        return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
+    await query.answer()
+
+    photo_type = query.data.split("_")[-1]
+
+    await query.message.edit_text(
+        f"<blockquote>➕ ᴀᴅᴅ ᴘʜᴏᴛᴏ ᴛᴏ {photo_type} ᴘᴏᴏʟ</blockquote>\n\n"
+        "__Send the photo (Telegram photo) or image URL in the next 60 seconds!__"
+    )
+
+    try:
+        res = await client.listen(
+            user_id=query.from_user.id,
+            filters=(filters.text | filters.photo),
+            timeout=60
+        )
+
+        if res.photo:
+            file_id = res.photo.file_id
+        elif res.text and (res.text.startswith("https://") or res.text.startswith("http://")):
+            file_id = res.text.strip()
+        else:
+            return await query.message.edit_text(
+                "**✗ Invalid input!**\n__Send a photo or a valid http/https URL.__",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', f'rp_manage_{photo_type}')]])
+            )
+
+        added = await client.mongodb.add_random_photo(photo_type, file_id)
+        if added:
+            await query.message.edit_text(
+                f"**✓ Photo added to {photo_type} pool!**",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', f'rp_manage_{photo_type}')]])
+            )
+        else:
+            await query.message.edit_text(
+                f"**✗ This photo is already in the {photo_type} pool!**",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', f'rp_manage_{photo_type}')]])
+            )
+
+    except ListenerTimeout:
+        await query.message.edit_text(
+            "**Timeout, try again!**",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', f'rp_manage_{photo_type}')]])
+        )
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(f"rp_add_photo error: {e}")
+        await query.message.edit_text(
+            f"**✗ Error:** `{e}`",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', f'rp_manage_{photo_type}')]])
+        )
+
+#===============================================================#
+
+# NEW: Pool se photo remove karo by number
+@Client.on_callback_query(filters.regex(r"^rp_rm_(START|FSUB|HOME|ABOUT)$"))
+async def rp_rm_photo(client, query):
+    if not query.from_user.id in client.admins:
+        return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
+    await query.answer()
+
+    photo_type = query.data.split("_")[-1]
+
+    try:
+        pool = await client.mongodb.get_random_photos(photo_type)
+    except Exception:
+        pool = []
+
+    if not pool:
+        return await query.message.edit_text(
+            f"**✗ {photo_type} pool is empty!**",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', f'rp_manage_{photo_type}')]])
+        )
+
+    pool_display = ""
+    for i, pid in enumerate(pool, 1):
+        short = pid[:30] + "..." if len(pid) > 30 else pid
+        pool_display += f"`{i}.` `{short}`\n"
+
+    await query.message.edit_text(
+        f"<blockquote>➖ ʀᴇᴍᴏᴠᴇ ꜰʀᴏᴍ {photo_type} ᴘᴏᴏʟ</blockquote>\n\n"
+        f"**Current Pool:**\n{pool_display}\n"
+        "__Send the NUMBER of the photo to remove (e.g. `2`) in the next 60 seconds!__"
+    )
+
+    try:
+        res = await client.listen(
+            user_id=query.from_user.id,
+            filters=filters.text,
+            timeout=60
+        )
+
+        num_text = res.text.strip()
+        if not num_text.isdigit():
+            return await query.message.edit_text(
+                "**✗ Send a valid number!**",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', f'rp_manage_{photo_type}')]])
+            )
+
+        removed = await client.mongodb.remove_random_photo(photo_type, int(num_text))
+        if removed:
+            await query.message.edit_text(
+                f"**✓ Photo #{num_text} removed from {photo_type} pool!**",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', f'rp_manage_{photo_type}')]])
+            )
+        else:
+            await query.message.edit_text(
+                f"**✗ Invalid number! Pool has only {len(pool)} photos.**",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', f'rp_manage_{photo_type}')]])
+            )
+
+    except ListenerTimeout:
+        await query.message.edit_text(
+            "**Timeout, try again!**",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', f'rp_manage_{photo_type}')]])
+        )
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(f"rp_rm_photo error: {e}")
+        await query.message.edit_text(
+            f"**✗ Error:** `{e}`",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', f'rp_manage_{photo_type}')]])
+        )
+
+#===============================================================#
+
+# NEW: Pool ke saare photos clear karo
+@Client.on_callback_query(filters.regex(r"^rp_clear_(START|FSUB|HOME|ABOUT)$"))
+async def rp_clear_pool(client, query):
+    if not query.from_user.id in client.admins:
+        return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
+    await query.answer()
+
+    photo_type = query.data.split("_")[-1]
+
+    try:
+        await client.mongodb.clear_random_photos(photo_type)
+        await query.message.edit_text(
+            f"**✓ {photo_type} random photos pool cleared!**",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', f'rp_manage_{photo_type}')]])
+        )
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(f"rp_clear_pool error: {e}")
+        await query.message.edit_text(
+            f"**✗ Error clearing pool:** `{e}`",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', f'rp_manage_{photo_type}')]])
+        )
 
 #===============================================================#
 
@@ -524,10 +763,6 @@ async def texts(client, query):
 
 @Client.on_callback_query(filters.regex('^rm_start_photo$'))
 async def rm_start_photo(client, query):
-    # FIX (persistence): previously this only cleared the in-memory dict
-    # (client.messages['START_PHOTO'] = ''), which is lost on every bot
-    # restart. Now it also clears the value in MongoDB via
-    # update_message_setting, so the removal is permanent.
     client.messages['START_PHOTO'] = ''
     try:
         await client.mongodb.update_message_setting('START_PHOTO', '')
@@ -540,8 +775,6 @@ async def rm_start_photo(client, query):
 
 @Client.on_callback_query(filters.regex('^rm_fsub_photo$'))
 async def rm_fsub_photo(client, query):
-    # FIX (persistence): same issue as rm_start_photo — now also persisted
-    # to MongoDB so it survives a restart.
     client.messages['FSUB_PHOTO'] = ''
     try:
         await client.mongodb.update_message_setting('FSUB_PHOTO', '')
@@ -565,30 +798,12 @@ __Enter new link of start image or send the photo, or wait for 60 second timeout
         res = await client.listen(user_id=query.from_user.id, filters=(filters.text|filters.photo), timeout=60)
         if res.text and res.text.startswith('https://' or 'http://'):
             client.messages['START_PHOTO'] = res.text
-            # FIX (persistence): this value used to live only in
-            # client.messages (RAM). On restart, bot.py reloads messages
-            # from MongoDB and this change would be lost / overwritten.
-            # Now we also save it to MongoDB so it persists.
             try:
                 await client.mongodb.update_message_setting('START_PHOTO', res.text)
             except Exception as e:
                 client.LOGGER(__name__, client.name).warning(f"Failed to persist START_PHOTO to database: {e}")
             return await query.message.edit_text("**This link has been set at the place of start photo!!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'photos')]]))
         elif res.photo:
-            # FIX (persistence): previously this called res.download(),
-            # which saves the photo to a LOCAL DISK file and stores that
-            # file path as START_PHOTO. On platforms with ephemeral
-            # storage (e.g. HuggingFace Spaces / many container hosts),
-            # the disk resets on every restart — so even though the path
-            # string was saved, the actual file would be gone, and
-            # send_photo() would fail trying to read a missing file.
-            #
-            # Fix: use Telegram's own file_id instead. Telegram keeps the
-            # uploaded photo on its servers indefinitely, and file_id is
-            # just a string reference to it — pyrogram's send_photo()
-            # accepts a file_id directly in place of a path or URL. This
-            # means the photo survives bot restarts AND disk resets, with
-            # no local download needed at all.
             loc = res.photo.file_id
             client.messages['START_PHOTO'] = loc
             try:
@@ -616,17 +831,12 @@ __Enter new link of fsub image or send the photo, or wait for 60 second timeout 
         res = await client.listen(user_id=query.from_user.id, filters=(filters.text|filters.photo), timeout=60)
         if res.text and res.text.startswith('https://' or 'http://'):
             client.messages['FSUB_PHOTO'] = res.text
-            # FIX (persistence): same issue as add_start_photo — now also
-            # saved to MongoDB so it survives a restart.
             try:
                 await client.mongodb.update_message_setting('FSUB_PHOTO', res.text)
             except Exception as e:
                 client.LOGGER(__name__, client.name).warning(f"Failed to persist FSUB_PHOTO to database: {e}")
             return await query.message.edit_text("**This link has been set at the place of fsub photo!!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'photos')]]))
         elif res.photo:
-            # FIX (persistence): same fix as add_start_photo — use
-            # Telegram's file_id instead of downloading to local disk,
-            # so the photo survives restarts even on ephemeral storage.
             loc = res.photo.file_id
             client.messages['FSUB_PHOTO'] = loc
             try:

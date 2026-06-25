@@ -33,6 +33,13 @@ async def start_txt(client: Client, query: CallbackQuery):
         if text == '0':
             return await ask_text.reply("__Start text has not changed!__")
         client.messages['START'] = text
+        # FIX (persistence): previously only set in client.messages (RAM).
+        # On bot restart, bot.py's load_and_sync_messages() reloads from
+        # MongoDB and this change would be lost. Now also saved to DB.
+        try:
+            await client.mongodb.update_message_setting('START', text)
+        except Exception as db_err:
+            client.LOGGER(__name__, client.name).warning(f"Failed to persist START text to database: {db_err}")
         await texts(client, query)
         return await ask_text.reply("__Start text has been changed!__")
     except Exception as e:
@@ -49,6 +56,12 @@ async def force_txt(client: Client, query: CallbackQuery):
         if text == '0':
             return await ask_text.reply("__Force Sub text has not changed!__")
         client.messages['FSUB'] = text
+        # FIX (persistence): same as start_txt — now also saved to
+        # MongoDB so it survives a restart.
+        try:
+            await client.mongodb.update_message_setting('FSUB', text)
+        except Exception as db_err:
+            client.LOGGER(__name__, client.name).warning(f"Failed to persist FSUB text to database: {db_err}")
         await texts(client, query)
         return await ask_text.reply("__Force Sub text has been changed!__")
     except Exception as e:
@@ -65,6 +78,12 @@ async def about_txt(client: Client, query: CallbackQuery):
         if text == '0':
             return await ask_text.reply("__About text has not changed!__")
         client.messages['ABOUT'] = text
+        # FIX (persistence): same as start_txt — now also saved to
+        # MongoDB so it survives a restart.
+        try:
+            await client.mongodb.update_message_setting('ABOUT', text)
+        except Exception as db_err:
+            client.LOGGER(__name__, client.name).warning(f"Failed to persist ABOUT text to database: {db_err}")
         await texts(client, query)
         return await ask_text.reply("__About text has been changed!__")
     except Exception as e:
@@ -81,6 +100,15 @@ async def reply_txt(client: Client, query: CallbackQuery):
         if text == '0':
             return await ask_text.reply("__Reply text has not changed!__")
         client.reply_text = text
+        # FIX (persistence): client.reply_text is set from
+        # MESSAGES['REPLY'] at startup (see bot.py __init__), so it needs
+        # to be saved under the same 'REPLY' key for load_and_sync_messages()
+        # to correctly restore it on the next restart. Previously this was
+        # RAM-only and reverted on every restart.
+        try:
+            await client.mongodb.update_message_setting('REPLY', text)
+        except Exception as db_err:
+            client.LOGGER(__name__, client.name).warning(f"Failed to persist REPLY text to database: {db_err}")
         await texts(client, query)
         return await ask_text.reply("__Reply text has been changed!__")
     except Exception as e:

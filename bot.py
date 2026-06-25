@@ -31,7 +31,14 @@ class Bot(Client):
         self.fsub = fsub
         self.owner = OWNER_ID
         self.fsub_dict = {}
+        # NOTE: this is just the initial/default value from config.py.
+        # The real, persisted value is loaded from MongoDB further down
+        # in start() (see "Load admins from database" block) and will
+        # override this if the DB already has saved admins.
         self.admins = admins + [OWNER_ID] if OWNER_ID not in admins else admins
+        # NOTE: same as above — this is the config.py default. It gets
+        # overridden below by load_and_sync_messages() if the DB has
+        # custom values saved (e.g. a custom START_PHOTO set at runtime).
         self.messages = messages
         self.auto_del = auto_del
         self.protect = protect
@@ -47,7 +54,34 @@ class Bot(Client):
         await super().start()
         usr_bot_me = await self.get_me()
         self.uptime = datetime.now()
-        
+
+        # FIX: Load persisted admins from MongoDB so that admins added
+        # via /addadmin survive a bot restart. If the DB has no admins
+        # saved yet (first run), we seed it with the config.py defaults
+        # so future restarts have something to load.
+        try:
+            db_admins = await self.mongodb.get_admins_list()
+            if db_admins:
+                # Merge with owner to make sure owner is always an admin,
+                # without losing any admins stored in the database.
+                merged = list(set(db_admins + [self.owner]))
+                self.admins = merged
+                self.LOGGER(__name__, self.name).info(f"Loaded {len(self.admins)} admin(s) from database.")
+            else:
+                # First run / DB empty — seed DB with current (config.py) admins
+                await self.mongodb.set_admins_list(self.admins)
+                self.LOGGER(__name__, self.name).info("No admins found in database — seeded with config.py defaults.")
+        except Exception as e:
+            self.LOGGER(__name__, self.name).warning(f"Error loading admins from database: {e}")
+
+        # FIX: Load persisted messages (including START_PHOTO, FSUB_PHOTO,
+        # etc.) from MongoDB so any runtime changes survive a restart.
+        # If the DB is empty, this also seeds it with config.py defaults.
+        try:
+            await self.mongodb.load_and_sync_messages(self.messages)
+        except Exception as e:
+            self.LOGGER(__name__, self.name).warning(f"Error syncing messages from database: {e}")
+
         # Load fsub channels from static config first
         if len(self.fsub) > 0:
             for channel in self.fsub:
@@ -174,4 +208,3 @@ async def web_app():
     await app.setup()
     bind_address = "0.0.0.0"
     await web.TCPSite(app, bind_address, PORT).start()
-    

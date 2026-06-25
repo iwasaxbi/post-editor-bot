@@ -1,5 +1,6 @@
 from pyrogram import Client, filters
 from pyrogram.types import Message, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+import asyncio
 import time
 
 import psutil
@@ -28,7 +29,7 @@ __Use the appropriate button below to add or remove an admin based on your needs
 async def usage_cmd(client: Client, message: Message):
     if not message.from_user.id in client.admins:
         return await message.reply("✗ ᴛʜɪs ᴄᴀɴ ᴏɴʟʏ ʙᴇ ᴜsᴇᴅ ʙʏ ᴀᴅᴍɪɴs!")
-    
+
     reply = await message.reply("<blockquote>›› ᴇxᴛʀᴀᴄᴛɪɴɢ ᴜsᴀɢᴇ ᴅᴀᴛᴀ...</blockquote>")
 
     # Get total users from database
@@ -65,7 +66,13 @@ async def usage_cmd(client: Client, message: Message):
     free_swap = swap.free / (1024**3)
     swap_percent = swap.percent
 
-    cpu_usage = psutil.cpu_percent(interval=1)
+    # FIX: psutil.cpu_percent(interval=1) is a BLOCKING sleep call.
+    # Running it directly inside an async handler freezes the entire
+    # event loop for 1 second, making the bot unresponsive to every
+    # other user during that time. We offload it to a background
+    # thread with run_in_executor so the event loop keeps running.
+    loop = asyncio.get_event_loop()
+    cpu_usage = await loop.run_in_executor(None, psutil.cpu_percent, 1)
 
     # Network stats with error handling
     try:
@@ -82,7 +89,9 @@ async def usage_cmd(client: Client, message: Message):
     # Bot process usage
     try:
         process = psutil.Process()
-        bot_cpu_usage = process.cpu_percent(interval=1)
+        # FIX: same blocking-interval issue as above — moved off the
+        # event loop via run_in_executor.
+        bot_cpu_usage = await loop.run_in_executor(None, process.cpu_percent, 1)
         bot_memory_usage = process.memory_info().rss / (1024**2)
         bot_status = "✓ ʀᴜɴɴɪɴɢ"
     except Exception:
@@ -139,39 +148,85 @@ async def usage_cmd(client: Client, message: Message):
 async def add_new_admins(client: Client, query: CallbackQuery):
     await query.answer()
     if not query.from_user.id in client.admins:
-        return await client.send_message(query.from_user.id, client.reply_text)
-    ids_msg = await client.ask(query.from_user.id, "Send user ids seperated by a space in the next 60 seconds!\nEg: `838278682 83622928 82789928`", filters=filters.text, timeout=60)
-    ids = ids_msg.text.split()
-    
+        # FIX: client.reply_text was never defined anywhere — this would
+        # raise AttributeError and crash the handler. Replaced with a
+        # plain, safe message.
+        return await client.send_message(query.from_user.id, "This can only be used by admins.")
+
+    # FIX: client.ask() raises asyncio.TimeoutError if the user doesn't
+    # reply within 60s. That exception was unhandled before, which would
+    # crash this handler with no feedback to the user. Now it's caught
+    # and reported cleanly.
     try:
-        for identifier in ids:
-            if int(identifier) not in client.admins:
-                client.admins.append(int(identifier))
-            
-    except Exception as e:
-        return await ids_msg.reply(f"Error: {e}")
+        ids_msg = await client.ask(query.from_user.id, "Send user ids seperated by a space in the next 60 seconds!\nEg: `838278682 83622928 82789928`", filters=filters.text, timeout=60)
+    except asyncio.TimeoutError:
+        return await client.send_message(query.from_user.id, "⏱ Timed out waiting for a reply. Please try again.")
+
+    ids = ids_msg.text.split()
+
+    # FIX: previously, if ANY id in the list was non-numeric, the whole
+    # loop aborted via the except block, but ids already appended before
+    # the bad one stayed appended (inconsistent partial state) and the
+    # user got only a generic error with no indication of which ids
+    # worked. Now each id is validated individually; valid ones are
+    # added, invalid ones are skipped and reported, and nothing crashes.
+    added = []
+    invalid = []
+    for identifier in ids:
+        try:
+            uid = int(identifier)
+        except ValueError:
+            invalid.append(identifier)
+            continue
+        if uid not in client.admins:
+            client.admins.append(uid)
+        added.append(uid)
+
     await admins(client, query)
-    return await ids_msg.reply(f"__{len(ids)} admin {'id' if len(ids)==1 else 'ids'} have been promoted!!__")
-    
+
+    result_msg = f"__{len(added)} admin {'id' if len(added) == 1 else 'ids'} have been promoted!!__"
+    if invalid:
+        result_msg += f"\n⚠ Skipped invalid id(s): {', '.join(invalid)}"
+    return await ids_msg.reply(result_msg)
+
 #===============================================================#
 
 @Client.on_callback_query(filters.regex("^rm_admin$"))
 async def remove_admins(client: Client, query: CallbackQuery):
     await query.answer()
     if not query.from_user.id in client.admins:
-        return await client.send_message(query.from_user.id, client.reply_text)
-    ids_msg = await client.ask(query.from_user.id, "Send user ids seperated by a space in the next 60 seconds!\nEg: `838278682 83622928 82789928`", filters=filters.text, timeout=60)
-    ids = ids_msg.text.split()
-    
+        # FIX: same undefined client.reply_text issue as above.
+        return await client.send_message(query.from_user.id, "This can only be used by admins.")
+
+    # FIX: handle ask() timeout instead of letting it crash the handler.
     try:
-        for identifier in ids:
-            if int(identifier) == client.owner:
-                await client.send_message(query.from_user.id, "Nigga i can never remove the owner from the admin list!!")
-                continue
-            if int(identifier) in client.admins:
-                client.admins.remove(int(identifier))
-    except Exception as e:
-        return await ids_msg.reply(f"Error: {e}")
+        ids_msg = await client.ask(query.from_user.id, "Send user ids seperated by a space in the next 60 seconds!\nEg: `838278682 83622928 82789928`", filters=filters.text, timeout=60)
+    except asyncio.TimeoutError:
+        return await client.send_message(query.from_user.id, "⏱ Timed out waiting for a reply. Please try again.")
+
+    ids = ids_msg.text.split()
+
+    # FIX: same per-id validation as add_new_admins — invalid/non-numeric
+    # ids no longer abort the whole loop or crash the handler.
+    removed = []
+    invalid = []
+    for identifier in ids:
+        try:
+            uid = int(identifier)
+        except ValueError:
+            invalid.append(identifier)
+            continue
+        if uid == client.owner:
+            # FIX: replaced inappropriate slang with a neutral message.
+            await client.send_message(query.from_user.id, "I can never remove the owner from the admin list!!")
+            continue
+        if uid in client.admins:
+            client.admins.remove(uid)
+        removed.append(uid)
+
     await admins(client, query)
-    return await ids_msg.reply(f"__{len(ids)} admin {'id' if len(ids)==1 else 'ids'} have been removed!!__")
-    
+
+    result_msg = f"__{len(removed)} admin {'id' if len(removed) == 1 else 'ids'} have been removed!!__"
+    if invalid:
+        result_msg += f"\n⚠ Skipped invalid id(s): {', '.join(invalid)}"
+    return await ids_msg.reply(result_msg)

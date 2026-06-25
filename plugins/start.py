@@ -2,10 +2,31 @@ from helper.helper_func import *
 from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 import humanize
+import random
 from config import MSG_EFFECT, OWNER_ID
 from plugins.shortner import get_short
 from helper.helper_func import get_messages, force_sub, decode, batch_auto_del_notification
 import asyncio
+
+#===============================================================#
+
+# ✅ HELPER: Random photo pick karo pool se, fallback to single photo
+async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
+    """
+    photo_type ke random pool se ek photo pick karo.
+    Agar pool empty hai to fallback_key (single photo) use karo.
+    Returns: file_id/url string, ya "" agar koi photo nahi hai.
+    """
+    try:
+        pool = await client.mongodb.get_random_photos(photo_type)
+        if pool:
+            return random.choice(pool)
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(
+            f"Random photo pool fetch failed for {photo_type}: {e}"
+        )
+    # Fallback: single photo (purana behavior)
+    return await client.mongodb.get_message_setting(fallback_key, default="")
 
 #===============================================================#
 
@@ -222,8 +243,9 @@ async def start_command(client: Client, message: Message):
         if user_id in client.admins:
             buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ⛩️", callback_data="settings")])
 
-        # DATABASE FETCH FOR START
-        start_photo = await client.mongodb.get_message_setting("START_PHOTO", default="")
+        # FIX (random photo): START pe random pool se photo pick karo.
+        # Agar START pool empty hai to START_PHOTO fallback use hoga.
+        start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
         start_text = await client.mongodb.get_message_setting("START", default="Welcome, {mention}")
         
         start_caption = start_text.format(

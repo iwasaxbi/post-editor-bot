@@ -741,3 +741,20 @@ class MongoDB:
                 "admins": [],
                 "shortner_settings": {}
             }
+
+    # 🔥 NEWLY ADDED FUNCTION FOR PHOTO PERSISTENCE MAPPING
+    async def load_and_sync_messages(self, messages_dict: dict):
+        """Loads customized photos/messages from DB and injects them into settings.py's MESSAGES"""
+        try:
+            db_messages = await self.get_messages_settings()
+            if db_messages:
+                for key, value in db_messages.items():
+                    if value: # Agar database mein custom data hai toh replace karein
+                        messages_dict[key] = value
+                print("⚡ [MongoDB] Custom Photos & Messages successfully synced into Memory!")
+            else:
+                # Agar first time initialization hai toh default keys ko database mein sync karein
+                await self.set_messages_settings(messages_dict)
+                print("ℹ️ [MongoDB] Initialized default messages in Database.")
+        except Exception as e:
+            print(f"Error syncing messages with memory: {e}")

@@ -10,13 +10,7 @@ import asyncio
 
 #===============================================================#
 
-# ✅ HELPER: Random photo pick karo pool se, fallback to single photo
 async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
-    """
-    photo_type ke random pool se ek photo pick karo.
-    Agar pool empty hai to fallback_key (single photo) use karo.
-    Returns: file_id/url string, ya "" agar koi photo nahi hai.
-    """
     try:
         pool = await client.mongodb.get_random_photos(photo_type)
         if pool:
@@ -25,7 +19,6 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
         client.LOGGER(__name__, client.name).warning(
             f"Random photo pool fetch failed for {photo_type}: {e}"
         )
-    # Fallback: single photo (purana behavior)
     return await client.mongodb.get_message_setting(fallback_key, default="")
 
 #===============================================================#
@@ -35,7 +28,6 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
 async def start_command(client: Client, message: Message):
     user_id = message.from_user.id
 
-    # 1. Add user if not present
     present = await client.mongodb.present_user(user_id)
     if not present:
         try:
@@ -43,7 +35,6 @@ async def start_command(client: Client, message: Message):
         except Exception as e:
             client.LOGGER(__name__, client.name).warning(f"Error adding a user:\n{e}")
 
-    # 2. Check if banned
     is_banned = await client.mongodb.is_banned(user_id)
     if is_banned:
         return await message.reply("**You have been banned from using this bot!**")
@@ -62,13 +53,9 @@ async def start_command(client: Client, message: Message):
         except IndexError:
             return await message.reply("Invalid command format.")
 
-        # 3. Check premium status
         is_user_pro = await client.mongodb.is_pro(user_id)
-        
-        # 4. Check if shortner is enabled
         shortner_enabled = getattr(client, 'shortner_enabled', True)
 
-        # 5. If user is not premium AND shortner is enabled, send short URL and return
         if not is_user_pro and user_id != OWNER_ID and not is_short_link and shortner_enabled:
             try:
                 short_link = get_short(f"https://t.me/{client.username}?start=yu3elk{base64_string}7", client)
@@ -78,7 +65,7 @@ async def start_command(client: Client, message: Message):
 
             short_photo = await client.mongodb.get_message_setting("SHORT_PIC", default="")
             short_caption = await client.mongodb.get_message_setting("SHORT_MSG", default="Please complete the steps to get your link.")
-            tutorial_link = "#" 
+            tutorial_link = "#"
 
             await client.send_photo(
                 chat_id=message.chat.id,
@@ -96,7 +83,6 @@ async def start_command(client: Client, message: Message):
             )
             return
 
-        # 6. Decode and prepare file IDs
         try:
             string = await decode(base64_string)
             argument = string.split("-")
@@ -109,7 +95,7 @@ async def start_command(client: Client, message: Message):
                 primary_multiplier = abs(client.db)
                 start_primary = int(encoded_start / primary_multiplier)
                 end_primary = int(encoded_end / primary_multiplier)
-                
+
                 if encoded_start % primary_multiplier == 0 and encoded_end % primary_multiplier == 0:
                     source_channel_id = client.db
                     start = start_primary
@@ -121,18 +107,18 @@ async def start_command(client: Client, message: Message):
                         channel_multiplier = abs(channel_id)
                         start_test = int(encoded_start / channel_multiplier)
                         end_test = int(encoded_end / channel_multiplier)
-                        
+
                         if encoded_start % channel_multiplier == 0 and encoded_end % channel_multiplier == 0:
                             source_channel_id = channel_id
                             start = start_test
                             end = end_test
                             break
-                    
+
                     if source_channel_id is None:
                         source_channel_id = client.db
                         start = start_primary
                         end = end_primary
-                
+
                 ids = range(start, end + 1) if start <= end else list(range(start, end - 1, -1))
 
             elif len(argument) == 2:
@@ -140,7 +126,7 @@ async def start_command(client: Client, message: Message):
                 if hasattr(client, 'db_channel') and client.db_channel:
                     primary_multiplier = abs(client.db_channel.id)
                     msg_id_primary = int(encoded_msg / primary_multiplier)
-                    
+
                     if encoded_msg % primary_multiplier == 0:
                         source_channel_id = client.db_channel.id
                         ids = [msg_id_primary]
@@ -150,7 +136,7 @@ async def start_command(client: Client, message: Message):
                             channel_id = int(channel_id_str)
                             channel_multiplier = abs(channel_id)
                             msg_id_test = int(encoded_msg / channel_multiplier)
-                            
+
                             if encoded_msg % channel_multiplier == 0:
                                 source_channel_id = channel_id
                                 ids = [msg_id_test]
@@ -166,7 +152,6 @@ async def start_command(client: Client, message: Message):
             client.LOGGER(__name__, client.name).warning(f"Error decoding base64: {e}")
             return await message.reply("⚠️ Invalid or expired link.")
 
-        # 7. Get messages from the specific source channel
         temp_msg = await message.reply("Wait A Sec..")
         messages = []
         try:
@@ -195,7 +180,6 @@ async def start_command(client: Client, message: Message):
 
         yugen_msgs = []
         for msg in messages:
-            # DATABASE FETCH FOR CAPTION
             caption_template = await client.mongodb.get_message_setting("CAPTION", default="")
             caption = (
                 caption_template.format(previouscaption=msg.caption.html if msg.caption else msg.document.file_name)
@@ -225,7 +209,6 @@ async def start_command(client: Client, message: Message):
                 client.LOGGER(__name__, client.name).warning(f"Failed to send message: {e}")
                 pass
 
-        # 8. Auto delete timer
         if messages and client.auto_del > 0:
             asyncio.create_task(batch_auto_del_notification(
                 bot_username=client.username,
@@ -240,16 +223,18 @@ async def start_command(client: Client, message: Message):
     # 9. Normal start message
     else:
         buttons = [
-    [InlineKeyboardButton("⚜️ ꜰᴇᴀᴛᴜʀᴇꜱ", callback_data="help_page_1"), InlineKeyboardButton("ℹ️ ᴀʙᴏᴜᴛ", callback_data="about"), InlineKeyboardButton("✖️ ᴄʟᴏꜱᴇ", callback_data='close')]
-]
-if user_id in client.admins:
-    buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ⛩️", callback_data="settings")])
-    
-        # FIX (random photo): START pe random pool se photo pick karo.
-        # Agar START pool empty hai to START_PHOTO fallback use hoga.
+            [
+                InlineKeyboardButton("⚜️ ꜰᴇᴀᴛᴜʀᴇꜱ", callback_data="help_page_1"),
+                InlineKeyboardButton("ℹ️ ᴀʙᴏᴜᴛ", callback_data="about"),
+                InlineKeyboardButton("✖️ ᴄʟᴏꜱᴇ", callback_data='close')
+            ]
+        ]
+        if user_id in client.admins:
+            buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ⛩️", callback_data="settings")])
+
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
         start_text = await client.mongodb.get_message_setting("START", default="Welcome, {mention}")
-        
+
         start_caption = start_text.format(
             first=message.from_user.first_name,
             last=message.from_user.last_name,
@@ -287,7 +272,7 @@ async def request_command(client: Client, message: Message):
         await message.reply_text("🔹 **You are my sensei!**\nThis command is only for users.")
         return
 
-    if not is_user_premium: 
+    if not is_user_premium:
         BUTTON_URL = "#"
         reply_markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("💎 Upgrade to Premium", url=BUTTON_URL)]
@@ -323,7 +308,7 @@ async def my_plan(client: Client, message: Message):
     if is_admin or user_id == OWNER_ID:
         await message.reply_text("🔹 You're my sensei! This command is only for users.")
         return
-    
+
     is_user_premium = await client.mongodb.is_pro(user_id)
 
     if is_user_premium:

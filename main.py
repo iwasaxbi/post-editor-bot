@@ -2,37 +2,19 @@ import asyncio
 from bot import Bot, web_app
 from pyrogram import compose
 from config import *
-from flask import Flask
-from threading import Thread
+import logging
 
-# Safe fallback if missing in config
+# Logger setup
+logger = LOGGER(__name__, "Main")
+
+# Safe fallback
 if 'AUTO_DEL' not in globals(): AUTO_DEL = 300
-
-# --- HUGGING FACE ALIVE HACK START ---
-# Ek extra lightweight server jo Hugging Face ke port 7860 ko hamesha khula rakhega
-ping_app = Flask('')
-
-@ping_app.route('/')
-def home():
-    return "AXBI Bot is 100% Alive and Kicking! 🚀"
-
-def run_ping_server():
-    try:
-        # Hugging Face default port 7860 hi read karta hai
-        ping_app.run(host='0.0.0.0', port=7860)
-    except Exception as e:
-        print(f"Ping server error: {e}")
-
-def keep_alive():
-    t = Thread(target=run_ping_server)
-    t.daemon = True
-    t.start()
-# --- HUGGING FACE ALIVE HACK END ---
 
 async def main():
     app = []
-
-    # Create bot instance using config.py values
+    
+    # Create bot instance
+    logger.info("Initializing Bot Instance...")
     app.append(
         Bot(
             SESSION,
@@ -51,20 +33,28 @@ async def main():
             DISABLE_BTN
         )
     )
-
+    
+    logger.info("Starting Bot Components...")
     await compose(app)
 
-
 async def runner():
-    # Bot aur inbuilt webapp chalne se pehle hum apna alive handler start karenge
-    keep_alive()
-    print("🔥 Hugging Face 24/7 Keep-Alive Server Started!")
-
-    # Yeh dono cheezein (Bot aur pehle se bina hua Web App) ek saath chalengi
-    await asyncio.gather(
-        main(),
-        web_app()
-    )
+    # Humein keep_alive() (Flask thread) ki alag se zaroorat nahi hai 
+    # agar tumhara web_app() function already Hugging Face ka port use kar raha hai.
+    
+    logger.info("🔥 Starting Bot and WebApp Server...")
+    
+    try:
+        # Dono ko ek saath chalao
+        await asyncio.gather(
+            main(),
+            web_app()
+        )
+    except Exception as e:
+        logger.error(f"Critical error in runner: {e}")
 
 if __name__ == "__main__":
-    asyncio.run(runner())
+    try:
+        asyncio.run(runner())
+    except KeyboardInterrupt:
+        logger.info("Bot stopped by user.")
+        

@@ -25,14 +25,20 @@ async def decode(base64_string):
     string = string_bytes.decode("ascii")
     return string
 
-# PERMANENT ADMIN CHECK
+# PERMANENT ADMIN CHECK - UPDATED WITH DB
 async def is_admin(client, user_id):
-    # Boss ki ID ya DB se fetch ki gayi list
-    admin_list = await client.mongodb.get_admins() 
-    return user_id == OWNER_ID or user_id in admin_list
+    # Boss ki ID check karo pehle
+    if user_id == OWNER_ID:
+        return True
+        
+    # Database se admins ki list fetch karo
+    admin_list = await client.mongodb.get_admins_list() 
+    
+    # Check karo ki user list mein hai ya nahi
+    return user_id in admin_list
 
 # --- BOSS ANIMATION FOR AUTO DELETE ---
-DEL_MSG = """<b>💀 ᴀᴜᴛᴏ-ᴅᴇʟᴇᴛᴇ ɪɴɪᴛɪᴀᴛᴇᴅ 🥀\n\n🌙 ᴛʜɪs ꜰɪʟᴇ ᴡɪʟʟ ʙᴇ ᴠᴀɴɪsʜᴇᴅ ɪɴ <a href="https://t.me/{username}">{time}</a>\n\n👀 ꜰᴏʀᴡᴀʀᴅ ɪᴛ ᴛᴏ sᴀᴠᴇᴅ ᴍᴇssᴀɢᴇs ʙᴇꜰᴏʀᴇ ɪᴛ's ɢᴏɴᴇ 🤍</b>"""
+DEL_MSG = """<b>💀 ᴀᴜᴛᴏ-ᴅᴇʟᴇᴛᴇ ɪɴɪᴛɪᴀᴛᴇᴅ 🥀\n\n🌙 ᴛʜɪs ꜰɪʟᴇ ᴡɪʟʟ ʙᴇ ᴠᴀɴɪsʜᴇᴅ ɪɴ {time}\n\n👀 ꜰᴏʀᴡᴀʀᴅ ɪᴛ ᴛᴏ sᴀᴠᴇᴅ ᴍᴇssᴀɢᴇs ʙᴇꜰᴏʀᴇ ɪᴛ's ɢᴏɴᴇ 🤍</b>"""
 
 async def batch_auto_del_notification(bot_username, messages, delay_time, transfer_link, chat_id, client):
     if not messages: return
@@ -44,6 +50,11 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
         disable_web_page_preview=True
     )
     await asyncio.sleep(1)
+    
+    # Convert time helper (agar tumhare code mein ye function pehle se nahi hai, toh ise use kar lena)
+    def convert_time(seconds):
+        return str(timedelta(seconds=seconds))
+
     await notification_msg.edit_text(text=DEL_MSG.format(username=bot_username, time=convert_time(delay_time)))
     
     await asyncio.sleep(delay_time)
@@ -60,5 +71,3 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
         await notification_msg.edit_text(text=f"<b>🥀 ᴘʀᴇᴠɪᴏᴜs ᴍᴇssᴀɢᴇs ʜᴀᴠᴇ ʙᴇᴇɴ ᴄʟᴇᴀʀᴇᴅ 💀\n\n🤍 ᴄʟɪᴄᴋ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴛᴏ ʀᴇᴛʀɪᴇᴠᴇ ᴛʜᴇᴍ 🩵</b>", reply_markup=InlineKeyboardMarkup(button))
     else:
         await notification_msg.edit_text(f"<b>💀 ᴇᴠᴇʀʏᴛʜɪɴɢ ʜᴀs ʙᴇᴇɴ ᴄʟᴇᴀʀᴇᴅ ꜰʀᴏᴍ ᴛʜᴇ ᴠᴀᴜʟᴛ. 🥀</b>")
-
-# [Baaki functions ko wahi rehne do, bas jahan text edit ho wahan apne emojis use kar lo]

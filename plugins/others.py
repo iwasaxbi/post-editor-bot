@@ -1,5 +1,5 @@
 from pyrogram import Client, filters
-from pyrogram.types import CallbackQuery, Message, InlineKeyboardButton, InlineKeyboardMarkup
+from pyrogram.types import CallbackQuery, Message, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto
 from config import MSG_EFFECT
 
 from pyrogram import Client, filters
@@ -15,7 +15,6 @@ async def db_channels_command(client: Client, message: Message):
     if message.from_user.id not in client.admins:
         return await message.reply(client.reply_text)
     
-    # Show current DB channels status
     db_channels = getattr(client, 'db_channels', {})
     primary_db = getattr(client, 'primary_db_channel', client.db)
     
@@ -53,13 +52,9 @@ __ᴜsᴇ ᴛʜᴇ ʙᴜᴛᴛᴏɴs ʙᴇʟᴏᴡ ᴛᴏ ᴍᴀɴᴀɢᴇ ʏᴏ
     await message.reply(msg, reply_markup=reply_markup)
 
 #===============================================================#
-# NOTE: Callback handlers for add_db_channel, rm_db_channel, set_primary_db, and toggle_db_status
-# are implemented in settings.py to avoid conflicts. Only direct commands are handled here.
-#===============================================================#
 
 @Client.on_callback_query(filters.regex("^db_details$"))
 async def db_details(client, query):
-    """Show detailed information about DB channels"""
     if not query.from_user.id in client.admins:
         return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
     
@@ -86,20 +81,20 @@ async def db_details(client, query):
             active_emoji = "✓" if is_active else "✗"
             
             msg += f"""**{i}. {channel_name}**
-• **ɪᴅ:** `{channel_id_str}`
-• **sᴛᴀᴛᴜs:** {status_emoji} {'ᴘʀɪᴍᴀʀʏ' if is_primary else 'sᴇᴄᴏɴᴅᴀʀʏ'}
-• **ᴀᴄᴛɪᴠᴇ:** {active_emoji} {'ʏᴇs' if is_active else 'ɴᴏ'}
-• **ᴀᴅᴅᴇᴅ ʙʏ:** `{added_by}`
+- **ɪᴅ:** `{channel_id_str}`
+- **sᴛᴀᴛᴜs:** {status_emoji} {'ᴘʀɪᴍᴀʀʏ' if is_primary else 'sᴇᴄᴏɴᴅᴀʀʏ'}
+- **ᴀᴄᴛɪᴠᴇ:** {active_emoji} {'ʏᴇs' if is_active else 'ɴᴏ'}
+- **ᴀᴅᴅᴇᴅ ʙʏ:** `{added_by}`
 
 """
     else:
         msg += "_ɴᴏ ᴀᴅᴅɪᴛɪᴏɴᴀʟ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟs ᴄᴏɴғɪɢᴜʀᴇᴅ_\n\n"
     
     msg += """**✦ ɴᴏᴛᴇs:**
-• ᴘʀɪᴍᴀʀʏ ᴄʜᴀɴɴᴇʟ ɪs ᴜsᴇᴅ ғɪʀsᴛ ғᴏʀ ʀᴇᴛʀɪᴇᴠɪɴɢ ғɪʟᴇs
-• sᴇᴄᴏɴᴅᴀʀʏ ᴄʜᴀɴɴᴇʟs ᴀʀᴇ ᴜsᴇᴅ ᴀs ғᴀʟʟʙᴀᴄᴋ
-• ɪɴᴀᴄᴛɪᴠᴇ ᴄʜᴀɴɴᴇʟs ᴀʀᴇ sᴋɪᴘᴘᴇᴅ ᴅᴜʀɪɴɢ ғɪʟᴇ ʀᴇᴛʀɪᴇᴠᴀʟ
-• ʏᴏᴜ ᴄᴀɴ ʜᴀᴠᴇ ᴍᴜʟᴛɪᴘʟᴇ ᴅʙ ᴄʜᴀɴɴᴇʟs ғᴏʀ ʙᴇᴛᴛᴇʀ ʀᴇʟɪᴀʙɪʟɪᴛʏ"""
+- ᴘʀɪᴍᴀʀʏ ᴄʜᴀɴɴᴇʟ ɪs ᴜsᴇᴅ ғɪʀsᴛ ғᴏʀ ʀᴇᴛʀɪᴇᴠɪɴɢ ғɪʟᴇs
+- sᴇᴄᴏɴᴅᴀʀʏ ᴄʜᴀɴɴᴇʟs ᴀʀᴇ ᴜsᴇᴅ ᴀs ғᴀʟʟʙᴀᴄᴋ
+- ɪɴᴀᴄᴛɪᴠᴇ ᴄʜᴀɴɴᴇʟs ᴀʀᴇ sᴋɪᴘᴘᴇᴅ ᴅᴜʀɪɴɢ ғɪʟᴇ ʀᴇᴛʀɪᴇᴠᴀʟ
+- ʏᴏᴜ ᴄᴀɴ ʜᴀᴠᴇ ᴍᴜʟᴛɪᴘʟᴇ ᴅʙ ᴄʜᴀɴɴᴇʟs ғᴏʀ ʙᴇᴛᴛᴇʀ ʀᴇʟɪᴀʙɪʟɪᴛʏ"""
     
     reply_markup = InlineKeyboardMarkup([
         [InlineKeyboardButton('‹ ʙᴀᴄᴋ ᴛᴏ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ', 'back_to_db_management')]
@@ -111,13 +106,11 @@ async def db_details(client, query):
 
 @Client.on_callback_query(filters.regex("^back_to_db_management$"))
 async def back_to_db_management(client, query):
-    """Go back to main DB channels management"""
     if not query.from_user.id in client.admins:
         return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
     
     await query.answer()
     
-    # Redirect to main dbchannels display
     db_channels = getattr(client, 'db_channels', {})
     primary_db = getattr(client, 'primary_db_channel', client.db)
     
@@ -152,18 +145,15 @@ __ᴜsᴇ ᴛʜᴇ ʙᴜᴛᴛᴏɴs ʙᴇʟᴏᴡ ᴛᴏ ᴍᴀɴᴀɢᴇ ʏᴏ
         [InlineKeyboardButton('›› ᴠɪᴇᴡ ᴅᴇᴛᴀɪʟs', 'db_details')]
     ])
     
-    
     await query.message.edit_text(msg, reply_markup=reply_markup)
 
 #===============================================================#
 
 @Client.on_message(filters.command(['adddb', 'add_db']) & filters.private)
 async def quick_add_db(client: Client, message: Message):
-    """Quick command to add a DB channel"""
     if message.from_user.id not in client.admins:
         return await message.reply(client.reply_text)
     
-    # Check if channel ID is provided in the command
     args = message.text.split()
     if len(args) < 2:
         return await message.reply("""<blockquote>✦ ᴀᴅᴅ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟ</blockquote>
@@ -176,66 +166,50 @@ async def quick_add_db(client: Client, message: Message):
     try:
         channel_id = int(args[1])
     except ValueError:
-        return await message.reply("**✗ ɪɴᴠᴀʟɪᴅ ᴄʜᴀɴɴᴇʟ ɪᴅ! ᴘʟᴇᴀsᴇ ᴘʀᴏᴠɪᴅᴇ ᴀ ᴠᴀʟɪᴅ ɴᴇɢᴀᴛɪᴠᴇ ɪɴᴛᴇɢᴇʀ.**")
+        return await message.reply("**✗ ɪɴᴠᴀʟɪᴅ ᴄʜᴀɴɴᴇʟ ɪᴅ!**")
     
-    # Check if channel already exists
     db_channels = getattr(client, 'db_channels', {})
     if str(channel_id) in db_channels:
-        return await message.reply(f"**✗ ᴄʜᴀɴɴᴇʟ `{channel_id}` ɪs ᴀʟʀᴇᴀᴅʏ ᴀᴅᴅᴇᴅ ᴀs ᴀ ᴅʙ ᴄʜᴀɴɴᴇʟ!**")
+        return await message.reply(f"**✗ ᴄʜᴀɴɴᴇʟ `{channel_id}` ɪs ᴀʟʀᴇᴀᴅʏ ᴀᴅᴅᴇᴅ!**")
     
-    # Verify bot can access the channel
     try:
         chat = await client.get_chat(channel_id)
-        test_msg = await client.send_message(chat_id=channel_id, text="ᴛᴇsᴛɪɴɢ ᴅʙ ᴄʜᴀɴɴᴇʟ ᴀᴄᴄᴇss - @Okabe_xRintarou")
+        test_msg = await client.send_message(chat_id=channel_id, text="ᴛᴇsᴛɪɴɢ ᴅʙ ᴄʜᴀɴɴᴇʟ ᴀᴄᴄᴇss")
         await test_msg.delete()
         
-        # Add channel to database
         channel_data = {
             'name': chat.title,
-            'is_primary': len(db_channels) == 0,  # First channel becomes primary
+            'is_primary': len(db_channels) == 0,
             'is_active': True,
             'added_by': message.from_user.id
         }
         
         await client.mongodb.add_db_channel(channel_id, channel_data)
         
-        # Update client attributes
         if not hasattr(client, 'db_channels'):
             client.db_channels = {}
         client.db_channels[str(channel_id)] = channel_data
         
-        # Set as primary if it's the first channel
         if channel_data['is_primary']:
             client.primary_db_channel = channel_id
             await client.mongodb.set_primary_db_channel(channel_id)
         
-        await message.reply(f"""**✓ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟ ᴀᴅᴅᴇᴅ sᴜᴄᴄᴇssғᴜʟʟʏ!**
+        await message.reply(f"""**✓ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟ ᴀᴅᴅᴇᴅ!**
 
 ›› **ᴄʜᴀɴɴᴇʟ:** `{chat.title}`
 ›› **ɪᴅ:** `{channel_id}`
-›› **sᴛᴀᴛᴜs:** {'ᴘʀɪᴍᴀʀʏ' if channel_data['is_primary'] else 'sᴇᴄᴏɴᴅᴀʀʏ'}
-
-ᴜsᴇ `/dbchannels` ᴛᴏ ᴍᴀɴᴀɢᴇ ᴀʟʟ ʏᴏᴜʀ ᴅʙ ᴄʜᴀɴɴᴇʟs.""")
+›› **sᴛᴀᴛᴜs:** {'ᴘʀɪᴍᴀʀʏ' if channel_data['is_primary'] else 'sᴇᴄᴏɴᴅᴀʀʏ'}""")
     
     except Exception as e:
-        await message.reply(f"""**✗ ᴇʀʀᴏʀ ᴀᴄᴄᴇssɪɴɢ ᴄʜᴀɴɴᴇʟ!**
-
-›› **ᴇʀʀᴏʀ:** `{str(e)}`
-
-**ᴘʟᴇᴀsᴇ ᴍᴀᴋᴇ sᴜʀᴇ:**
-• ʙᴏᴛ ɪs ᴀᴅᴍɪɴ ɪɴ ᴛʜᴇ ᴄʜᴀɴɴᴇʟ
-• ᴄʜᴀɴɴᴇʟ ɪᴅ ɪs ᴄᴏʀʀᴇᴄᴛ
-• ᴄʜᴀɴɴᴇʟ ᴇxɪsᴛs""")
+        await message.reply(f"**✗ ᴇʀʀᴏʀ:** `{str(e)}`")
 
 #===============================================================#
 
 @Client.on_message(filters.command(['removedb', 'rm_db']) & filters.private)
 async def quick_remove_db(client: Client, message: Message):
-    """Quick command to remove a DB channel"""
     if message.from_user.id not in client.admins:
         return await message.reply(client.reply_text)
     
-    # Check if channel ID is provided in the command
     args = message.text.split()
     if len(args) < 2:
         db_channels = getattr(client, 'db_channels', {})
@@ -258,37 +232,27 @@ async def quick_remove_db(client: Client, message: Message):
     try:
         channel_id = int(args[1])
     except ValueError:
-        return await message.reply("**✗ ɪɴᴠᴀʟɪᴅ ᴄʜᴀɴɴᴇʟ ɪᴅ! ᴘʟᴇᴀsᴇ ᴘʀᴏᴠɪᴅᴇ ᴀ ᴠᴀʟɪᴅ ɴᴇɢᴀᴛɪᴠᴇ ɪɴᴛᴇɢᴇʀ.**")
+        return await message.reply("**✗ ɪɴᴠᴀʟɪᴅ ᴄʜᴀɴɴᴇʟ ɪᴅ!**")
     
     db_channels = getattr(client, 'db_channels', {})
     
     if str(channel_id) not in db_channels:
-        return await message.reply(f"**✗ ᴄʜᴀɴɴᴇʟ `{channel_id}` ɪs ɴᴏᴛ ɪɴ ᴛʜᴇ ᴅʙ ᴄʜᴀɴɴᴇʟs ʟɪsᴛ!**")
+        return await message.reply(f"**✗ ᴄʜᴀɴɴᴇʟ `{channel_id}` ɴᴏᴛ ғᴏᴜɴᴅ!**")
     
-    # Check if trying to remove primary channel
     if db_channels[str(channel_id)].get('is_primary', False) and len(db_channels) > 1:
-        return await message.reply("**✗ ᴄᴀɴɴᴏᴛ ʀᴇᴍᴏᴠᴇ ᴘʀɪᴍᴀʀʏ ᴄʜᴀɴɴᴇʟ!**\n\n__ᴘʟᴇᴀsᴇ sᴇᴛ ᴀɴᴏᴛʜᴇʀ ᴄʜᴀɴɴᴇʟ ᴀs ᴘʀɪᴍᴀʀʏ ғɪʀsᴛ ᴜsɪɴɢ `/dbchannels`.__")
+        return await message.reply("**✗ ᴄᴀɴɴᴏᴛ ʀᴇᴍᴏᴠᴇ ᴘʀɪᴍᴀʀʏ ᴄʜᴀɴɴᴇʟ!**\n\n__ᴘʟᴇᴀsᴇ sᴇᴛ ᴀɴᴏᴛʜᴇʀ ᴄʜᴀɴɴᴇʟ ᴀs ᴘʀɪᴍᴀʀʏ ғɪʀsᴛ.__")
     
-    # Remove from database and client
     channel_name = db_channels[str(channel_id)].get('name', 'ᴜɴᴋɴᴏᴡɴ')
     await client.mongodb.remove_db_channel(channel_id)
     del client.db_channels[str(channel_id)]
     
-    await message.reply(f"""**✓ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟ ʀᴇᴍᴏᴠᴇᴅ sᴜᴄᴄᴇssғᴜʟʟʏ!**
+    await message.reply(f"""**✓ ʀᴇᴍᴏᴠᴇᴅ!**
 
-›› **ʀᴇᴍᴏᴠᴇᴅ:** `{channel_name}` (`{channel_id}`)
-
-ᴜsᴇ `/db` ᴛᴏ ᴍᴀɴᴀɢᴇ ʏᴏᴜʀ ʀᴇᴍᴀɪɴɪɴɢ ᴅʙ ᴄʜᴀɴɴᴇʟs.""")
+›› **ʀᴇᴍᴏᴠᴇᴅ:** `{channel_name}` (`{channel_id}`)""")
 
 #===============================================================#
 
-# ✅ HELPER: Random photo pick karo pool se, fallback to single photo
 async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
-    """
-    photo_type ke random pool se ek photo pick karo.
-    Agar pool empty hai to fallback_key (single photo) use karo.
-    Returns: file_id/url string, ya "" agar koi photo nahi hai.
-    """
     try:
         pool = await client.mongodb.get_random_photos(photo_type)
         if pool:
@@ -297,7 +261,6 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
         client.LOGGER(__name__, client.name).warning(
             f"Random photo pool fetch failed for {photo_type}: {e}"
         )
-    # Fallback: single photo (purana behavior)
     return client.messages.get(fallback_key, "")
 
 #===============================================================#
@@ -316,30 +279,35 @@ async def home(client: Client, query: CallbackQuery):
         id=query.from_user.id
     )
 
-    # FIX (random photo): HOME callback pe random photo pool se photo pick karo.
-    # Agar HOME pool empty hai to START_PHOTO fallback use hoga.
-    # Agar koi bhi photo nahi hai to sirf text edit hoga (purana behavior).
     home_photo = await _pick_random_photo(client, "HOME", "START_PHOTO")
 
     if home_photo:
-        # Photo hai — current message ko photo+caption wali message se replace karo
         try:
-            await query.message.delete()
+            # edit_media se animation aayega ✅
+            await query.message.edit_media(
+                media=InputMediaPhoto(
+                    media=home_photo,
+                    caption=start_text
+                ),
+                reply_markup=InlineKeyboardMarkup(buttons)
+            )
         except Exception:
-            pass
-        await client.send_photo(
-            chat_id=query.message.chat.id,
-            photo=home_photo,
-            caption=start_text,
-            reply_markup=InlineKeyboardMarkup(buttons)
-        )
+            # Fallback: agar purana message text-only tha
+            try:
+                await query.message.delete()
+            except Exception:
+                pass
+            await client.send_photo(
+                chat_id=query.message.chat.id,
+                photo=home_photo,
+                caption=start_text,
+                reply_markup=InlineKeyboardMarkup(buttons)
+            )
     else:
-        # Koi photo nahi — sirf text edit karo (purana behavior)
         await query.message.edit_text(
             text=start_text,
             reply_markup=InlineKeyboardMarkup(buttons)
         )
-    return
 
 #===============================================================#
 
@@ -357,27 +325,34 @@ async def about(client: Client, query: CallbackQuery):
         id=query.from_user.id
     )
 
-    # FIX (random photo): ABOUT callback pe random photo pool se photo pick karo.
-    # Agar ABOUT pool empty hai to ABOUT_PHOTO fallback use hoga.
     about_photo = await _pick_random_photo(client, "ABOUT", "ABOUT_PHOTO")
 
     if about_photo:
         try:
-            await query.message.delete()
+            # edit_media se animation aayega ✅
+            await query.message.edit_media(
+                media=InputMediaPhoto(
+                    media=about_photo,
+                    caption=about_text
+                ),
+                reply_markup=InlineKeyboardMarkup(buttons)
+            )
         except Exception:
-            pass
-        await client.send_photo(
-            chat_id=query.message.chat.id,
-            photo=about_photo,
-            caption=about_text,
-            reply_markup=InlineKeyboardMarkup(buttons)
-        )
+            try:
+                await query.message.delete()
+            except Exception:
+                pass
+            await client.send_photo(
+                chat_id=query.message.chat.id,
+                photo=about_photo,
+                caption=about_text,
+                reply_markup=InlineKeyboardMarkup(buttons)
+            )
     else:
         await query.message.edit_text(
             text=about_text,
             reply_markup=InlineKeyboardMarkup(buttons)
         )
-    return
 
 #===============================================================#
 

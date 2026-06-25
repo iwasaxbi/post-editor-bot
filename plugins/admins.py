@@ -170,6 +170,13 @@ async def add_new_admins(client: Client, query: CallbackQuery):
     # user got only a generic error with no indication of which ids
     # worked. Now each id is validated individually; valid ones are
     # added, invalid ones are skipped and reported, and nothing crashes.
+    #
+    # FIX (persistence): previously new admins were only appended to
+    # client.admins, which lives in RAM. On bot restart this list reset
+    # back to config.py's ADMINS, so every admin added at runtime was
+    # lost. Now each new admin is also saved via client.mongodb.add_admin()
+    # so the change is persisted in MongoDB and reloaded correctly on
+    # the next startup (see bot.py's start() method).
     added = []
     invalid = []
     for identifier in ids:
@@ -180,6 +187,10 @@ async def add_new_admins(client: Client, query: CallbackQuery):
             continue
         if uid not in client.admins:
             client.admins.append(uid)
+        try:
+            await client.mongodb.add_admin(uid)
+        except Exception as e:
+            await ids_msg.reply(f"⚠ Added `{uid}` in memory, but failed to save to database: {e}")
         added.append(uid)
 
     await admins(client, query)
@@ -208,6 +219,11 @@ async def remove_admins(client: Client, query: CallbackQuery):
 
     # FIX: same per-id validation as add_new_admins — invalid/non-numeric
     # ids no longer abort the whole loop or crash the handler.
+    #
+    # FIX (persistence): previously removed admins were only removed from
+    # client.admins (RAM only). On restart, config.py's ADMINS would
+    # reload and the "removed" admin could reappear. Now we also call
+    # client.mongodb.remove_admin() so the removal is permanent.
     removed = []
     invalid = []
     for identifier in ids:
@@ -222,6 +238,10 @@ async def remove_admins(client: Client, query: CallbackQuery):
             continue
         if uid in client.admins:
             client.admins.remove(uid)
+        try:
+            await client.mongodb.remove_admin(uid)
+        except Exception as e:
+            await ids_msg.reply(f"⚠ Removed `{uid}` from memory, but failed to update database: {e}")
         removed.append(uid)
 
     await admins(client, query)

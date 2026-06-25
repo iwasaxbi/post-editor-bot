@@ -5,6 +5,7 @@ from config import MSG_EFFECT
 from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 from pyrogram.errors.pyromod import ListenerTimeout
+import random
 
 #===============================================================#
 
@@ -281,47 +282,104 @@ async def quick_remove_db(client: Client, message: Message):
 
 #===============================================================#
 
-#==========================================================================#        
+# ✅ HELPER: Random photo pick karo pool se, fallback to single photo
+async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
+    """
+    photo_type ke random pool se ek photo pick karo.
+    Agar pool empty hai to fallback_key (single photo) use karo.
+    Returns: file_id/url string, ya "" agar koi photo nahi hai.
+    """
+    try:
+        pool = await client.mongodb.get_random_photos(photo_type)
+        if pool:
+            return random.choice(pool)
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(
+            f"Random photo pool fetch failed for {photo_type}: {e}"
+        )
+    # Fallback: single photo (purana behavior)
+    return client.messages.get(fallback_key, "")
+
+#===============================================================#
 
 @Client.on_callback_query(filters.regex('^home$'))
 async def home(client: Client, query: CallbackQuery):
-    buttons = [[InlineKeyboardButton("Help", callback_data = "about"), InlineKeyboardButton("Close", callback_data = "close")]]
+    buttons = [[InlineKeyboardButton("Help", callback_data="about"), InlineKeyboardButton("Close", callback_data='close')]]
     if query.from_user.id in client.admins:
         buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ⛩️", callback_data="settings")])
-    await query.message.edit_text(
-        text=client.messages.get('START', 'No Start Message').format(
-            first=query.from_user.first_name,
-            last=query.from_user.last_name,
-            username=None if not query.from_user.username else '@' + query.from_user.username,
-            mention=query.from_user.mention,
-            id=query.from_user.id
-                
-        ),
-        reply_markup=InlineKeyboardMarkup(buttons)
+
+    start_text = client.messages.get('START', 'No Start Message').format(
+        first=query.from_user.first_name,
+        last=query.from_user.last_name,
+        username=None if not query.from_user.username else '@' + query.from_user.username,
+        mention=query.from_user.mention,
+        id=query.from_user.id
     )
+
+    # FIX (random photo): HOME callback pe random photo pool se photo pick karo.
+    # Agar HOME pool empty hai to START_PHOTO fallback use hoga.
+    # Agar koi bhi photo nahi hai to sirf text edit hoga (purana behavior).
+    home_photo = await _pick_random_photo(client, "HOME", "START_PHOTO")
+
+    if home_photo:
+        # Photo hai — current message ko photo+caption wali message se replace karo
+        try:
+            await query.message.delete()
+        except Exception:
+            pass
+        await client.send_photo(
+            chat_id=query.message.chat.id,
+            photo=home_photo,
+            caption=start_text,
+            reply_markup=InlineKeyboardMarkup(buttons)
+        )
+    else:
+        # Koi photo nahi — sirf text edit karo (purana behavior)
+        await query.message.edit_text(
+            text=start_text,
+            reply_markup=InlineKeyboardMarkup(buttons)
+        )
     return
 
-#==========================================================================#        
+#===============================================================#
 
 @Client.on_callback_query(filters.regex('^about$'))
 async def about(client: Client, query: CallbackQuery):
-    buttons = [[InlineKeyboardButton("Back", callback_data = "home"), InlineKeyboardButton("Close", callback_data = "close")]]
-    await query.message.edit_text(
-        text=client.messages.get('ABOUT', 'No Start Message').format(
-            owner_id=client.owner,
-            bot_username=client.username,
-            first=query.from_user.first_name,
-            last=query.from_user.last_name,
-            username=None if not query.from_user.username else '@' + query.from_user.username,
-            mention=query.from_user.mention,
-            id=query.from_user.id
-                
-        ),
-        reply_markup=InlineKeyboardMarkup(buttons)
+    buttons = [[InlineKeyboardButton("Back", callback_data="home"), InlineKeyboardButton("Close", callback_data='close')]]
+
+    about_text = client.messages.get('ABOUT', 'No About Message').format(
+        owner_id=client.owner,
+        bot_username=client.username,
+        first=query.from_user.first_name,
+        last=query.from_user.last_name,
+        username=None if not query.from_user.username else '@' + query.from_user.username,
+        mention=query.from_user.mention,
+        id=query.from_user.id
     )
+
+    # FIX (random photo): ABOUT callback pe random photo pool se photo pick karo.
+    # Agar ABOUT pool empty hai to ABOUT_PHOTO fallback use hoga.
+    about_photo = await _pick_random_photo(client, "ABOUT", "ABOUT_PHOTO")
+
+    if about_photo:
+        try:
+            await query.message.delete()
+        except Exception:
+            pass
+        await client.send_photo(
+            chat_id=query.message.chat.id,
+            photo=about_photo,
+            caption=about_text,
+            reply_markup=InlineKeyboardMarkup(buttons)
+        )
+    else:
+        await query.message.edit_text(
+            text=about_text,
+            reply_markup=InlineKeyboardMarkup(buttons)
+        )
     return
 
-#==========================================================================#        
+#===============================================================#
 
 @Client.on_callback_query(filters.regex('^close$'))
 async def close(client: Client, query: CallbackQuery):
@@ -331,7 +389,7 @@ async def close(client: Client, query: CallbackQuery):
     except:
         pass
 
-#==========================================================================#        
+#===============================================================#
 
 @Client.on_message(filters.command('ban'))
 async def ban(client: Client, message: Message):
@@ -352,10 +410,9 @@ async def ban(client: Client, message: Message):
                 await client.mongodb.ban_user(user_id)
         return await message.reply(f"__{c} users have been banned!__")
     except Exception as e:
-    
         return await message.reply(f"**Error:** `{e}`")
 
-#==========================================================================#        
+#===============================================================#
 
 @Client.on_message(filters.command('unban'))
 async def unban(client: Client, message: Message):
@@ -376,8 +433,6 @@ async def unban(client: Client, message: Message):
                 await client.mongodb.unban_user(user_id)
         return await message.reply(f"__{c} users have been unbanned!__")
     except Exception as e:
-    
         return await message.reply(f"**Error:** `{e}`")
 
-#==========================================================================#                
-
+#===============================================================#

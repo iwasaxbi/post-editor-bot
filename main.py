@@ -1,6 +1,7 @@
 import asyncio
 from bot import Bot, web_app
 from pyrogram import compose
+from pyrogram.errors import FloodWait
 from config import *
 import logging
 
@@ -8,12 +9,13 @@ import logging
 logger = LOGGER(__name__, "Main")
 
 # Safe fallback
-if 'AUTO_DEL' not in globals(): AUTO_DEL = 300
+if 'AUTO_DEL' not in globals():
+    AUTO_DEL = 300
 
+# ✅ FIX 1: FloodWait handle karne ke liye retry logic
 async def main():
     app = []
-    
-    # Create bot instance
+
     logger.info("Initializing Bot Instance...")
     app.append(
         Bot(
@@ -33,28 +35,61 @@ async def main():
             DISABLE_BTN
         )
     )
-    
-    logger.info("Starting Bot Components...")
-    await compose(app)
 
+    # ✅ FIX 2: Retry loop with FloodWait handling
+    max_retries = 5
+    attempt = 0
+
+    while attempt < max_retries:
+        try:
+            logger.info("Starting Bot Components...")
+            await compose(app)
+            break  # Success - loop se bahar
+
+        except FloodWait as e:
+            wait_time = e.value + 10  # Buffer add karo
+            logger.warning(
+                f"⚠️ FloodWait! Telegram ne {wait_time} seconds wait maanga. "
+                f"Attempt {attempt + 1}/{max_retries}"
+            )
+            await asyncio.sleep(wait_time)
+            attempt += 1
+
+        except Exception as e:
+            logger.error(f"❌ Bot crashed: {e}")
+            attempt += 1
+            if attempt < max_retries:
+                wait = 30 * attempt  # Exponential backoff: 30s, 60s, 90s...
+                logger.info(f"🔁 {wait} seconds baad retry karunga...")
+                await asyncio.sleep(wait)
+            else:
+                logger.critical("❌ Max retries reached. Bot band ho raha hai.")
+                raise
+
+# ✅ FIX 3: web_app alag task mein chalao - crash hone par dono band na hon
 async def runner():
-    # Humein keep_alive() (Flask thread) ki alag se zaroorat nahi hai 
-    # agar tumhara web_app() function already Hugging Face ka port use kar raha hai.
-    
     logger.info("🔥 Starting Bot and WebApp Server...")
-    
+
+    # web_app ko background task bana do
+    web_task = asyncio.create_task(web_app())
+
     try:
-        # Dono ko ek saath chalao
-        await asyncio.gather(
-            main(),
-            web_app()
-        )
+        await main()
     except Exception as e:
-        logger.error(f"Critical error in runner: {e}")
+        logger.critical(f"🚨 Critical error in main: {e}")
+    finally:
+        # web_app ko bhi gracefully band karo
+        if not web_task.done():
+            web_task.cancel()
+            try:
+                await web_task
+            except asyncio.CancelledError:
+                logger.info("WebApp server stopped.")
 
 if __name__ == "__main__":
     try:
         asyncio.run(runner())
     except KeyboardInterrupt:
-        logger.info("Bot stopped by user.")
-        
+        logger.info("✅ Bot stopped by user.")
+    except Exception as e:
+        logger.critical(f"💀 Fatal error: {e}")

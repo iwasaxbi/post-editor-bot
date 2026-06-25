@@ -1,17 +1,14 @@
 from pyrogram import Client, filters
 from pyrogram.types import CallbackQuery, Message, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto
 from config import MSG_EFFECT
-
-from pyrogram import Client, filters
-from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 from pyrogram.errors.pyromod import ListenerTimeout
 import random
+import asyncio
 
 #===============================================================#
 
 @Client.on_message(filters.command('db') & filters.private)
 async def db_channels_command(client: Client, message: Message):
-    """Direct command to manage DB channels"""
     if message.from_user.id not in client.admins:
         return await message.reply(client.reply_text)
     
@@ -25,7 +22,6 @@ async def db_channels_command(client: Client, message: Message):
             is_primary = "✓ ᴘʀɪᴍᴀʀʏ" if channel_data.get('is_primary', False) else "• sᴇᴄᴏɴᴅᴀʀʏ"
             is_active = "✓ ᴀᴄᴛɪᴠᴇ" if channel_data.get('is_active', True) else "✗ ɪɴᴀᴄᴛɪᴠᴇ"
             channel_list.append(f"• `{channel_name}` (`{channel_id_str}`)\n  {is_primary} | {is_active}")
-        
         channels_display = "\n\n".join(channel_list)
     else:
         channels_display = "_ɴᴏ ᴀᴅᴅɪᴛɪᴏɴᴀʟ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟs ᴄᴏɴғɪɢᴜʀᴇᴅ_"
@@ -76,10 +72,8 @@ async def db_details(client, query):
             is_primary = channel_data.get('is_primary', False)
             is_active = channel_data.get('is_active', True)
             added_by = channel_data.get('added_by', 'ᴜɴᴋɴᴏᴡɴ')
-            
             status_emoji = "✓" if is_primary else "•"
             active_emoji = "✓" if is_active else "✗"
-            
             msg += f"""**{i}. {channel_name}**
 - **ɪᴅ:** `{channel_id_str}`
 - **sᴛᴀᴛᴜs:** {status_emoji} {'ᴘʀɪᴍᴀʀʏ' if is_primary else 'sᴇᴄᴏɴᴅᴀʀʏ'}
@@ -121,7 +115,6 @@ async def back_to_db_management(client, query):
             is_primary = "✓ ᴘʀɪᴍᴀʀʏ" if channel_data.get('is_primary', False) else "• sᴇᴄᴏɴᴅᴀʀʏ"
             is_active = "✓ ᴀᴄᴛɪᴠᴇ" if channel_data.get('is_active', True) else "✗ ɪɴᴀᴄᴛɪᴠᴇ"
             channel_list.append(f"• `{channel_name}` (`{channel_id_str}`)\n  {is_primary} | {is_active}")
-        
         channels_display = "\n\n".join(channel_list)
     else:
         channels_display = "_ɴᴏ ᴀᴅᴅɪᴛɪᴏɴᴀʟ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟs ᴄᴏɴғɪɢᴜʀᴇᴅ_"
@@ -282,27 +275,19 @@ async def home(client: Client, query: CallbackQuery):
     home_photo = await _pick_random_photo(client, "HOME", "START_PHOTO")
 
     if home_photo:
+        # Pehle naya message send karo
+        await client.send_photo(
+            chat_id=query.message.chat.id,
+            photo=home_photo,
+            caption=start_text,
+            reply_markup=InlineKeyboardMarkup(buttons)
+        )
+        # Thoda wait karo — tab purana bubble animation se delete hoga ✅
+        await asyncio.sleep(0.3)
         try:
-            # edit_media se animation aayega ✅
-            await query.message.edit_media(
-                media=InputMediaPhoto(
-                    media=home_photo,
-                    caption=start_text
-                ),
-                reply_markup=InlineKeyboardMarkup(buttons)
-            )
+            await query.message.delete()
         except Exception:
-            # Fallback: agar purana message text-only tha
-            try:
-                await query.message.delete()
-            except Exception:
-                pass
-            await client.send_photo(
-                chat_id=query.message.chat.id,
-                photo=home_photo,
-                caption=start_text,
-                reply_markup=InlineKeyboardMarkup(buttons)
-            )
+            pass
     else:
         await query.message.edit_text(
             text=start_text,
@@ -328,26 +313,19 @@ async def about(client: Client, query: CallbackQuery):
     about_photo = await _pick_random_photo(client, "ABOUT", "ABOUT_PHOTO")
 
     if about_photo:
+        # Pehle naya message send karo
+        await client.send_photo(
+            chat_id=query.message.chat.id,
+            photo=about_photo,
+            caption=about_text,
+            reply_markup=InlineKeyboardMarkup(buttons)
+        )
+        # Thoda wait karo — tab purana bubble animation se delete hoga ✅
+        await asyncio.sleep(0.3)
         try:
-            # edit_media se animation aayega ✅
-            await query.message.edit_media(
-                media=InputMediaPhoto(
-                    media=about_photo,
-                    caption=about_text
-                ),
-                reply_markup=InlineKeyboardMarkup(buttons)
-            )
+            await query.message.delete()
         except Exception:
-            try:
-                await query.message.delete()
-            except Exception:
-                pass
-            await client.send_photo(
-                chat_id=query.message.chat.id,
-                photo=about_photo,
-                caption=about_text,
-                reply_markup=InlineKeyboardMarkup(buttons)
-            )
+            pass
     else:
         await query.message.edit_text(
             text=about_text,

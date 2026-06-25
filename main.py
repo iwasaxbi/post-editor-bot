@@ -4,6 +4,7 @@ from pyrogram import compose
 from pyrogram.errors import FloodWait
 from config import *
 import logging
+from database import MongoDB  # Added for MongoDB mapping
 
 # Logger setup
 logger = LOGGER(__name__, "Main")
@@ -15,6 +16,14 @@ if 'AUTO_DEL' not in globals():
 # ✅ FIX 1: FloodWait handle karne ke liye retry logic
 async def main():
     app = []
+
+    # 🔥 NEW: Bot instance start hone se pehle database se custom photos/messages load karna
+    try:
+        logger.info("Connecting to MongoDB to sync custom photos/messages...")
+        db = MongoDB(DB_URI, DB_NAME)
+        await db.load_and_sync_messages(MESSAGES)
+    except Exception as e:
+        logger.error(f"⚠️ MongoDB sync error on startup: {e}. Defaulting to config values.")
 
     logger.info("Initializing Bot Instance...")
     app.append(

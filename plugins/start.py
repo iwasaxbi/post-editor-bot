@@ -55,8 +55,8 @@ async def start_command(client: Client, message: Message):
                 client.LOGGER(__name__, client.name).warning(f"Shortener failed: {e}")
                 return await message.reply("Couldn't generate short link.")
 
-            short_photo = client.messages.get("SHORT_PIC", "")
-            short_caption = client.messages.get("SHORT_MSG", "")
+            short_photo = await client.mongodb.get_message_setting("SHORT_PIC", default="")
+            short_caption = await client.mongodb.get_message_setting("SHORT_MSG", default="Please complete the steps to get your link.")
             tutorial_link = "#" 
 
             await client.send_photo(
@@ -73,7 +73,7 @@ async def start_command(client: Client, message: Message):
                     ]
                 ])
             )
-            return  # prevent sending actual files
+            return
 
         # 6. Decode and prepare file IDs
         try:
@@ -83,23 +83,17 @@ async def start_command(client: Client, message: Message):
             source_channel_id = None
 
             if len(argument) == 3:
-                # Try to determine source channel from encoded multiplier
                 encoded_start = int(argument[1])
                 encoded_end = int(argument[2])
-                
-                # Try primary channel first
                 primary_multiplier = abs(client.db)
                 start_primary = int(encoded_start / primary_multiplier)
                 end_primary = int(encoded_end / primary_multiplier)
                 
-                # Check if the division results in clean integers
                 if encoded_start % primary_multiplier == 0 and encoded_end % primary_multiplier == 0:
                     source_channel_id = client.db
                     start = start_primary
                     end = end_primary
-                    client.LOGGER(__name__, client.name).info(f"Decoded batch from primary channel {source_channel_id}: {start}-{end}")
                 else:
-                    # Try secondary channels
                     db_channels = getattr(client, 'db_channels', {})
                     for channel_id_str in db_channels.keys():
                         channel_id = int(channel_id_str)
@@ -111,10 +105,8 @@ async def start_command(client: Client, message: Message):
                             source_channel_id = channel_id
                             start = start_test
                             end = end_test
-                            client.LOGGER(__name__, client.name).info(f"Decoded batch from secondary channel {source_channel_id}: {start}-{end}")
                             break
                     
-                    # Fallback to primary if no match found
                     if source_channel_id is None:
                         source_channel_id = client.db
                         start = start_primary
@@ -123,10 +115,7 @@ async def start_command(client: Client, message: Message):
                 ids = range(start, end + 1) if start <= end else list(range(start, end - 1, -1))
 
             elif len(argument) == 2:
-                # Single message
                 encoded_msg = int(argument[1])
-                
-                # Try primary channel first
                 if hasattr(client, 'db_channel') and client.db_channel:
                     primary_multiplier = abs(client.db_channel.id)
                     msg_id_primary = int(encoded_msg / primary_multiplier)
@@ -135,7 +124,6 @@ async def start_command(client: Client, message: Message):
                         source_channel_id = client.db_channel.id
                         ids = [msg_id_primary]
                     else:
-                        # Try secondary channels
                         db_channels = getattr(client, 'db_channels', {})
                         for channel_id_str in db_channels.keys():
                             channel_id = int(channel_id_str)
@@ -146,13 +134,10 @@ async def start_command(client: Client, message: Message):
                                 source_channel_id = channel_id
                                 ids = [msg_id_test]
                                 break
-                        
-                        # Fallback to primary
                         if source_channel_id is None:
                             source_channel_id = client.db_channel.id if hasattr(client, 'db_channel') else client.db
                             ids = [msg_id_primary]
                 else:
-                    # Fallback for legacy compatibility
                     source_channel_id = client.db
                     ids = [int(encoded_msg / abs(client.db))]
 
@@ -160,39 +145,23 @@ async def start_command(client: Client, message: Message):
             client.LOGGER(__name__, client.name).warning(f"Error decoding base64: {e}")
             return await message.reply("⚠️ Invalid or expired link.")
 
-        # 7. Get messages from the specific source channel first
+        # 7. Get messages from the specific source channel
         temp_msg = await message.reply("Wait A Sec..")
         messages = []
-
         try:
-            # Try to get messages from the identified source channel first
             if source_channel_id:
-                client.LOGGER(__name__, client.name).info(f"Trying to get messages from source channel: {source_channel_id}")
                 try:
-                    msgs = await client.get_messages(
-                        chat_id=source_channel_id,
-                        message_ids=list(ids)
-                    )
-                    # Filter out None messages
+                    msgs = await client.get_messages(chat_id=source_channel_id, message_ids=list(ids))
                     valid_msgs = [msg for msg in msgs if msg is not None]
                     messages.extend(valid_msgs)
-                    client.LOGGER(__name__, client.name).info(f"Found {len(valid_msgs)} messages from source channel {source_channel_id}")
-                    
-                    # If we didn't get all messages, try the fallback system
                     if len(valid_msgs) < len(list(ids)):
                         missing_ids = [mid for mid in ids if mid not in {msg.id for msg in valid_msgs}]
                         if missing_ids:
-                            client.LOGGER(__name__, client.name).info(f"Missing {len(missing_ids)} messages, trying fallback system")
                             additional_messages = await get_messages(client, missing_ids)
                             messages.extend(additional_messages)
-                            client.LOGGER(__name__, client.name).info(f"Found {len(additional_messages)} additional messages from fallback")
                 except Exception as e:
-                    client.LOGGER(__name__, client.name).warning(f"Error getting messages from source channel {source_channel_id}: {e}")
-                    # Fallback to the multi-channel system
                     messages = await get_messages(client, ids)
             else:
-                client.LOGGER(__name__, client.name).info("No specific source channel identified, using multi-channel fallback")
-                # Use the multi-channel fallback system
                 messages = await get_messages(client, ids)
         except Exception as e:
             await temp_msg.edit_text("Something went wrong!")
@@ -205,10 +174,11 @@ async def start_command(client: Client, message: Message):
 
         yugen_msgs = []
         for msg in messages:
+            # DATABASE FETCH FOR CAPTION
+            caption_template = await client.mongodb.get_message_setting("CAPTION", default="")
             caption = (
-                client.messages.get('CAPTION', '').format(
-                    previouscaption=msg.caption.html if msg.caption else msg.document.file_name
-                ) if bool(client.messages.get('CAPTION', '')) and bool(msg.document)
+                caption_template.format(previouscaption=msg.caption.html if msg.caption else msg.document.file_name)
+                if bool(caption_template) and bool(msg.document)
                 else ("" if not msg.caption else msg.caption.html)
             )
             reply_markup = msg.reply_markup if not client.disable_btn else None
@@ -236,13 +206,11 @@ async def start_command(client: Client, message: Message):
 
         # 8. Auto delete timer
         if messages and client.auto_del > 0:
-            transfer_link = original_payload
-            
             asyncio.create_task(batch_auto_del_notification(
                 bot_username=client.username,
                 messages=yugen_msgs,
                 delay_time=client.auto_del,
-                transfer_link=transfer_link,
+                transfer_link=original_payload,
                 chat_id=message.from_user.id,
                 client=client
             ))
@@ -254,8 +222,11 @@ async def start_command(client: Client, message: Message):
         if user_id in client.admins:
             buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ⛩️", callback_data="settings")])
 
-        photo = client.messages.get("START_PHOTO", "")
-        start_caption = client.messages.get('START', 'Welcome, {mention}').format(
+        # DATABASE FETCH FOR START
+        start_photo = await client.mongodb.get_message_setting("START_PHOTO", default="")
+        start_text = await client.mongodb.get_message_setting("START", default="Welcome, {mention}")
+        
+        start_caption = start_text.format(
             first=message.from_user.first_name,
             last=message.from_user.last_name,
             username=None if not message.from_user.username else '@' + message.from_user.username,
@@ -263,10 +234,10 @@ async def start_command(client: Client, message: Message):
             id=message.from_user.id
         )
 
-        if photo:
+        if start_photo:
             await client.send_photo(
                 chat_id=message.chat.id,
-                photo=photo,
+                photo=start_photo,
                 caption=start_caption,
                 message_effect_id=MSG_EFFECT,
                 reply_markup=InlineKeyboardMarkup(buttons)

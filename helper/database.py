@@ -622,3 +622,66 @@ class MongoDB:
                 print("ℹ️ [MongoDB] Initialized default messages in Database.")
         except Exception as e:
             print(f"Error syncing messages with memory: {e}")
+
+    # ✅ RANDOM PHOTOS POOL FUNCTIONS
+    # NEW FEATURE: Har jagah (start, about, home, fsub) pe random photo
+    # dikhane ke liye ek pool store karta hai MongoDB me.
+    # Pool key format: "RANDOM_PHOTOS_<TYPE>"
+    # Types: START, ABOUT, HOME, FSUB (sab alag alag pool)
+    # Agar kisi type ka pool empty hai to us type ki single photo use hoti hai (fallback).
+
+    async def get_random_photos(self, photo_type: str) -> list:
+        """
+        Ek specific type ka random photos pool fetch karo.
+        photo_type: 'START', 'ABOUT', 'HOME', 'FSUB'
+        Returns: list of file_id/url strings
+        """
+        key = f"RANDOM_PHOTOS_{photo_type.upper()}"
+        data = await self.settings_data.find_one({"_id": key})
+        return data.get("photos", []) if data else []
+
+    async def add_random_photo(self, photo_type: str, file_id: str) -> bool:
+        """
+        Pool me ek naya photo add karo.
+        Duplicate file_id add nahi hoga.
+        Returns: True if added, False if already exists
+        """
+        key = f"RANDOM_PHOTOS_{photo_type.upper()}"
+        existing = await self.get_random_photos(photo_type)
+        if file_id in existing:
+            return False
+        existing.append(file_id)
+        await self.settings_data.update_one(
+            {"_id": key},
+            {"$set": {"photos": existing}},
+            upsert=True
+        )
+        return True
+
+    async def remove_random_photo(self, photo_type: str, index: int) -> bool:
+        """
+        Pool se ek photo remove karo by index (1-based).
+        Returns: True if removed, False if index out of range
+        """
+        key = f"RANDOM_PHOTOS_{photo_type.upper()}"
+        existing = await self.get_random_photos(photo_type)
+        # Convert to 0-based
+        idx = index - 1
+        if idx < 0 or idx >= len(existing):
+            return False
+        existing.pop(idx)
+        await self.settings_data.update_one(
+            {"_id": key},
+            {"$set": {"photos": existing}},
+            upsert=True
+        )
+        return True
+
+    async def clear_random_photos(self, photo_type: str):
+        """Pool ke saare photos clear karo."""
+        key = f"RANDOM_PHOTOS_{photo_type.upper()}"
+        await self.settings_data.update_one(
+            {"_id": key},
+            {"$set": {"photos": []}},
+            upsert=True
+        )

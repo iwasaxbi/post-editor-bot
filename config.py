@@ -8,7 +8,7 @@ OWNER_ID = 7699908655
 
 MSG_EFFECT = 5046509860389126442
 
-SHORT_URL = "linkshortify.com" # shortner url 
+SHORT_URL = "linkshortify.com" 
 SHORT_API = "" 
 SHORT_TUT = "https://t.me/How_to_Download_7x/26"
 
@@ -19,15 +19,15 @@ API_ID = 33020849
 API_HASH = "76378534b0295cbf270b35e088c3f314"
 WORKERS = 5
 
-# Database Configuration
-DB_URI = DB_URI = "mongodb+srv://axbiuser:Insaneavii9%40@cluster0.ii9tdbq.mongodb.net/?appName=Cluster0&tlsAllowInvalidCertificates=true"
+# Database Configuration (Fixed Duplicate Assignment)
+DB_URI = "mongodb+srv://axbiuser:Insaneavii9%40@cluster0.ii9tdbq.mongodb.net/?appName=Cluster0&tlsAllowInvalidCertificates=true"
 DB_NAME = "axbi_db"
 
-# Force Subscription Channels [channel_id, request_enabled, timer_in_minutes]
+# Force Subscription Channels
 FSUBS = [] 
 
 # Database Channel (Primary)
-DB_CHANNEL = -1004381713506 # Abhi channel nahi hai toh 0 hai, baad me badal lena
+DB_CHANNEL = -1004381713506
 
 # Admin IDs
 ADMINS = [7699908655]

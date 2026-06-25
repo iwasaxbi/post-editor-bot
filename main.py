@@ -4,7 +4,7 @@ from pyrogram import compose
 from pyrogram.errors import FloodWait
 from config import *
 import logging
-from database import MongoDB  # Added for MongoDB mapping
+from helper.database import MongoDB  # Added for MongoDB mapping
 
 # Logger setup
 logger = LOGGER(__name__, "Main")

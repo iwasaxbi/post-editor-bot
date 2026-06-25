@@ -260,11 +260,11 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
 
 @Client.on_callback_query(filters.regex('^home$'))
 async def home(client: Client, query: CallbackQuery):
-   buttons = [
-    [InlineKeyboardButton("⚜️ ꜰᴇᴀᴛᴜʀᴇꜱ", callback_data="help_page_1"), InlineKeyboardButton("ℹ️ ᴀʙᴏᴜᴛ", callback_data="about"), InlineKeyboardButton("✖️ ᴄʟᴏꜱᴇ", callback_data='close')]
-]
-if query.from_user.id in client.admins:
-    buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ⛩️", callback_data="settings")])
+    buttons = [
+        [InlineKeyboardButton("⚜️ ꜰᴇᴀᴛᴜʀᴇꜱ", callback_data="help_page_1"), InlineKeyboardButton("ℹ️ ᴀʙᴏᴜᴛ", callback_data="about"), InlineKeyboardButton("✖️ ᴄʟᴏꜱᴇ", callback_data='close')]
+    ]
+    if query.from_user.id in client.admins:
+        buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ⛩️", callback_data="settings")])
 
     start_text = client.messages.get('START', 'No Start Message').format(
         first=query.from_user.first_name,
@@ -277,14 +277,12 @@ if query.from_user.id in client.admins:
     home_photo = await _pick_random_photo(client, "HOME", "START_PHOTO")
 
     if home_photo:
-        # Pehle naya message send karo
         await client.send_photo(
             chat_id=query.message.chat.id,
             photo=home_photo,
             caption=start_text,
             reply_markup=InlineKeyboardMarkup(buttons)
         )
-        # Thoda wait karo — tab purana bubble animation se delete hoga ✅
         await asyncio.sleep(0.3)
         try:
             await query.message.delete()
@@ -295,7 +293,7 @@ if query.from_user.id in client.admins:
             text=start_text,
             reply_markup=InlineKeyboardMarkup(buttons)
         )
-
+          
 #===============================================================#
 
 @Client.on_callback_query(filters.regex('^about$'))

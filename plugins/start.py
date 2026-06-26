@@ -56,7 +56,7 @@ async def start_command(client: Client, message: Message):
         is_user_pro = await client.mongodb.is_pro(user_id)
         shortner_enabled = getattr(client, 'shortner_enabled', True)
 
-       if not is_user_pro and user_id not in client.admins and user_id != OWNER_ID and not is_short_link and shortner_enabled:
+        if not is_user_pro and user_id not in client.admins and user_id != OWNER_ID and not is_short_link and shortner_enabled:
             try:
                 short_link = get_short(f"https://t.me/{client.username}?start=yu3elk{base64_string}7", client)
             except Exception as e:
@@ -220,7 +220,7 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # 9. Normal start message
+    # Normal start message
     else:
         buttons = [
             [

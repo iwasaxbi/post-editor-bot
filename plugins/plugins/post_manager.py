@@ -155,7 +155,7 @@ async def _finalize_batch(client: Client, media_group_id):
     await _notify_admins(client, batch_id, first_message, len(messages))
 
 
-@Client.on_message(filters.channel & filters.incoming)
+@Client.on_message(filters.channel)
 async def detect_new_batch(client: Client, message: Message):
     monitored_channels = _get_monitored_channels(client)
 

@@ -685,3 +685,214 @@ class MongoDB:
             {"$set": {"photos": []}},
             upsert=True
         )
+
+        # ════════════════════════════════════════════════
+    # ✅ AUTO POST SYSTEM — POST CHANNELS FUNCTIONS
+    # ════════════════════════════════════════════════
+    # Structure: { "category_key": [ {channel_id, title}, ... ] }
+    # category_key example: "ANIME", "MANHWA", "H_MANHWA", "MOVIES", "TVSHOWS", "TECH", "EDITING", "CUSTOM_xxx"
+
+    async def get_post_channels(self) -> dict:
+        """Saare post-channels (category-wise) fetch karo."""
+        data = await self.settings_data.find_one({"_id": "post_channels"})
+        return data.get("channels", {}) if data else {}
+
+    async def set_post_channels(self, channels_data: dict):
+        await self.settings_data.update_one(
+            {"_id": "post_channels"},
+            {"$set": {"channels": channels_data}},
+            upsert=True
+        )
+
+    async def add_post_channel(self, category: str, channel_id: int, title: str = "") -> bool:
+        """
+        Category me ek naya channel add karo.
+        Returns: True if added, False if already exists
+        """
+        category = category.upper()
+        data = await self.get_post_channels()
+        channel_list = data.get(category, [])
+        if any(ch["channel_id"] == channel_id for ch in channel_list):
+            return False
+        channel_list.append({"channel_id": channel_id, "title": title})
+        data[category] = channel_list
+        await self.set_post_channels(data)
+        return True
+
+    async def remove_post_channel(self, category: str, channel_id: int) -> bool:
+        """Category se ek channel remove karo."""
+        category = category.upper()
+        data = await self.get_post_channels()
+        channel_list = data.get(category, [])
+        new_list = [ch for ch in channel_list if ch["channel_id"] != channel_id]
+        if len(new_list) == len(channel_list):
+            return False
+        data[category] = new_list
+        await self.set_post_channels(data)
+        return True
+
+    async def get_category_channels(self, category: str) -> list:
+        """Ek category ke saare channels (list of dicts: channel_id, title) lao."""
+        data = await self.get_post_channels()
+        return data.get(category.upper(), [])
+
+    async def get_all_categories(self) -> list:
+        """Saari categories jo abhi configured hain, unke names lao."""
+        data = await self.get_post_channels()
+        return list(data.keys())
+
+    # ════════════════════════════════════════════════
+    # ✅ AUTO POST SYSTEM — TEMPLATES (BANNER + CAPTION)
+    # ════════════════════════════════════════════════
+    # Structure per category: { "banner_file_id": str, "caption_format": str }
+
+    async def set_post_template(self, category: str, banner_file_id: str = None, caption_format: str = None):
+        """
+        Ek category ka template set/update karo.
+        Sirf jo field di gayi hai wahi update hogi, baaki untouched rahegi.
+        """
+        category = category.upper()
+        key = f"post_template_{category}"
+        update_fields = {}
+        if banner_file_id is not None:
+            update_fields["banner_file_id"] = banner_file_id
+        if caption_format is not None:
+            update_fields["caption_format"] = caption_format
+        if not update_fields:
+            return
+        await self.settings_data.update_one(
+            {"_id": key},
+            {"$set": update_fields},
+            upsert=True
+        )
+
+    async def get_post_template(self, category: str) -> dict:
+        """
+        Ek category ka template fetch karo.
+        Returns: {"banner_file_id": str|None, "caption_format": str|None}
+        """
+        category = category.upper()
+        key = f"post_template_{category}"
+        data = await self.settings_data.find_one({"_id": key})
+        if not data:
+            return {"banner_file_id": None, "caption_format": None}
+        return {
+            "banner_file_id": data.get("banner_file_id"),
+            "caption_format": data.get("caption_format")
+        }
+
+    async def delete_post_template(self, category: str):
+        """Ek category ka template DB se delete karo (reset)."""
+        category = category.upper()
+        key = f"post_template_{category}"
+        await self.settings_data.delete_one({"_id": key})
+
+    # ════════════════════════════════════════════════
+    # ✅ AUTO POST SYSTEM — PER-CATEGORY POST SETTINGS
+    # ════════════════════════════════════════════════
+    # Structure per category: { "notify": bool, "protected": bool, "formatting": bool }
+
+    DEFAULT_POST_SETTINGS = {"notify": True, "protected": False, "formatting": True}
+
+    async def get_post_settings(self, category: str) -> dict:
+        """Ek category ke post-settings (notify/protected/formatting) lao."""
+        category = category.upper()
+        key = f"post_settings_{category}"
+        data = await self.settings_data.find_one({"_id": key})
+        settings = data.get("settings", {}) if data else {}
+        # ✅ Defaults ke saath merge karo taaki missing keys na aaye
+        merged = self.DEFAULT_POST_SETTINGS.copy()
+        merged.update(settings)
+        return merged
+
+    async def set_post_setting(self, category: str, key_name: str, value):
+        """Ek single post-setting update karo (e.g. notify=True)."""
+        category = category.upper()
+        key = f"post_settings_{category}"
+        current = await self.get_post_settings(category)
+        current[key_name] = value
+        await self.settings_data.update_one(
+            {"_id": key},
+            {"$set": {"settings": current}},
+            upsert=True
+        )
+
+    async def toggle_post_setting(self, category: str, key_name: str) -> bool:
+        """Ek boolean post-setting toggle karo, naya value return karo."""
+        current = await self.get_post_settings(category)
+        new_value = not current.get(key_name, False)
+        await self.set_post_setting(category, key_name, new_value)
+        return new_value
+
+    # ════════════════════════════════════════════════
+    # ✅ AUTO POST SYSTEM — RECENT BATCH (LAST STORED FILE/BATCH)
+    # ════════════════════════════════════════════════
+    # Jab admin DB channel me file/batch store kare, ye us batch ka
+    # data temporarily yaha store karta hai jab tak admin post na kar de.
+    # Structure: { batch_id: { file_ids: [...], category, channels, meta..., created_at } }
+
+    async def save_recent_batch(self, batch_id: str, batch_data: dict) -> bool:
+        """
+        Naya recent batch save karo (ya existing overwrite karo).
+        batch_data me jo bhi chahiye daal sakte ho: file_ids, message_ids,
+        category, title, status, episodes, quality, audio, genres, synopsis, etc.
+        """
+        try:
+            batch_data["created_at"] = datetime.now()
+            await self.settings_data.update_one(
+                {"_id": f"recent_batch_{batch_id}"},
+                {"$set": batch_data},
+                upsert=True
+            )
+            return True
+        except Exception as e:
+            print(f"Error saving recent batch {batch_id}: {e}")
+            return False
+
+    async def get_recent_batch(self, batch_id: str) -> dict:
+        """Ek specific batch ka data fetch karo."""
+        data = await self.settings_data.find_one({"_id": f"recent_batch_{batch_id}"})
+        if data:
+            data.pop("_id", None)
+        return data or {}
+
+    async def update_recent_batch(self, batch_id: str, update_fields: dict) -> bool:
+        """Existing batch me kuch fields update karo (e.g. category select hone par)."""
+        try:
+            await self.settings_data.update_one(
+                {"_id": f"recent_batch_{batch_id}"},
+                {"$set": update_fields},
+                upsert=True
+            )
+            return True
+        except Exception as e:
+            print(f"Error updating recent batch {batch_id}: {e}")
+            return False
+
+    async def delete_recent_batch(self, batch_id: str):
+        """Batch process ho jaane ke baad use DB se clean karo."""
+        await self.settings_data.delete_one({"_id": f"recent_batch_{batch_id}"})
+
+    async def get_all_pending_batches(self) -> list:
+        """
+        Saare pending batches lao (jinka 'status' abhi tak 'posted' nahi hai).
+        Useful for cleanup ya admin ko reminder dene ke liye.
+        """
+        cursor = self.settings_data.find({
+            "_id": {"$regex": "^recent_batch_"},
+            "status": {"$ne": "posted"}
+        })
+        batches = []
+        async for doc in cursor:
+            doc["batch_id"] = doc["_id"].replace("recent_batch_", "")
+            doc.pop("_id", None)
+            batches.append(doc)
+        return batches
+
+    async def clear_old_batches(self, hours: int = 48):
+        """Purane unprocessed batches clean karo (default 48 ghante se purane)."""
+        cutoff = datetime.now() - timedelta(hours=hours)
+        await self.settings_data.delete_many({
+            "_id": {"$regex": "^recent_batch_"},
+            "created_at": {"$lt": cutoff}
+        })

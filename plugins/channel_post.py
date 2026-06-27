@@ -95,8 +95,19 @@ def _build_preview_text(batch_id: str, file_count: int, first_message: Message) 
     return "\n".join(lines)
 
 
+CATEGORIES = {
+    "ANIME": "🎌 Anime",
+    "MANHWA": "📖 Manhwa",
+    "H_MANHWA": "🔞 H-Manhwa",
+    "MOVIES": "🎬 Movies",
+    "TVSHOWS": "📺 TV Shows",
+    "TECH": "💻 Tech",
+    "EDITING": "✂️ Editing",
+    "CUSTOM": "📝 Custom",
+}
+
+
 def _build_category_buttons(batch_id: str) -> InlineKeyboardMarkup:
-    from plugins.post_manager import CATEGORIES
     buttons = []
     row = []
     for key, label in CATEGORIES.items():

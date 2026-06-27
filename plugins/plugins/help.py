@@ -22,7 +22,9 @@ __ʙᴇʟᴏᴡ ɪꜱ ᴛʜᴇ ꜰᴜʟʟ ᴀᴅᴍɪɴ ᴘᴀɴᴇʟ — ꜰᴇ
         [InlineKeyboardButton('ꜰꜱᴜʙ ᴄʜᴀɴɴᴇʟꜱ 🔒', 'help_locked'), InlineKeyboardButton('ᴅʙ ᴄʜᴀɴɴᴇʟꜱ 🔒', 'help_locked')],
         [InlineKeyboardButton('ᴀᴅᴍɪɴꜱ 🔒', 'help_locked'), InlineKeyboardButton('ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇ 🔒', 'help_locked')],
         [InlineKeyboardButton('ɴᴇxᴛ ᴘᴀɢᴇ ›› 🔒', 'help_page_2')],
-        [InlineKeyboardButton('Close', 'close')]
+        # FIX: Home aur Close dono buttons add kiye — pehle sirf Close tha,
+        # jisse user wapas start message pe nahi ja sakta tha bina /start type kiye.
+        [InlineKeyboardButton('🏠 ʜᴏᴍᴇ', 'home'), InlineKeyboardButton('Close', 'close')]
     ])
 
     start_photo = await client.mongodb.get_message_setting("START_PHOTO", default="")
@@ -56,7 +58,7 @@ __ʙᴇʟᴏᴡ ɪꜱ ᴛʜᴇ ꜰᴜʟʟ ᴀᴅᴍɪɴ ᴘᴀɴᴇʟ — ꜰᴇ
         [InlineKeyboardButton('🎲 ʀᴀɴᴅᴏᴍ ᴘʜᴏᴛᴏꜱ 🔒', 'help_locked')],
         [InlineKeyboardButton('‹‹ ᴘʀᴇᴠ ᴘᴀɢᴇ', 'help_page_1'), InlineKeyboardButton('Close', 'close')]
     ])
-    await query.message.edit_text(msg, reply_markup=reply_markup)
+    await query.message.edit_caption(msg, reply_markup=reply_markup)
 
 #===============================================================#
 
@@ -75,9 +77,11 @@ __ʙᴇʟᴏᴡ ɪꜱ ᴛʜᴇ ꜰᴜʟʟ ᴀᴅᴍɪɴ ᴘᴀɴᴇʟ — ꜰᴇ
         [InlineKeyboardButton('ꜰꜱᴜʙ ᴄʜᴀɴɴᴇʟꜱ 🔒', 'help_locked'), InlineKeyboardButton('ᴅʙ ᴄʜᴀɴɴᴇʟꜱ 🔒', 'help_locked')],
         [InlineKeyboardButton('ᴀᴅᴍɪɴꜱ 🔒', 'help_locked'), InlineKeyboardButton('ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇ 🔒', 'help_locked')],
         [InlineKeyboardButton('ɴᴇxᴛ ᴘᴀɢᴇ ›› 🔒', 'help_page_2')],
-        [InlineKeyboardButton('Close', 'close')]
+        # FIX: Home button add kiya — help_page_1 callback me bhi sirf Close tha,
+        # wapas jaane ka koi rasta nahi tha.
+        [InlineKeyboardButton('🏠 ʜᴏᴍᴇ', 'home'), InlineKeyboardButton('Close', 'close')]
     ])
-    await query.message.edit_text(msg, reply_markup=reply_markup)
+    await query.message.edit_caption(msg, reply_markup=reply_markup)
 
 #===============================================================#
 

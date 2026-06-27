@@ -54,7 +54,7 @@ async def pm_tmpl(client, query):
         tmpl = {}
 
     has_banner = bool(tmpl.get("banner_file_id"))
-    caption_fmt = tmpl.get("caption_format", "")
+    caption_fmt = tmpl.get("caption_format") or ""
     caption_preview = (caption_fmt[:80] + "…") if len(caption_fmt) > 80 else (caption_fmt or "_ɴᴏᴛ sᴇᴛ_")
 
     msg = f"""<blockquote>{emoji} ᴛᴇᴍᴘʟᴀᴛᴇ — {label}</blockquote>
@@ -266,7 +266,7 @@ async def pm_toggle(client, query):
     # Category page refresh
     # Fake the callback data to re-trigger pm_cat handler
     query.data = f"pm_cat_{cat}"
-    from plugins.post_manager_settings_part1 import pm_cat  # avoid circular if same file: just call directly
+    from plugins.post_manager_settings import pm_cat  # avoid circular if same file: just call directly
     # Since both parts are loaded as one plugin package, we re-use the handler:
     await pm_cat(client, query)
 

@@ -53,12 +53,26 @@ def _get_monitored_channels(client: Client) -> set:
     - client.db (primary)
     - client.db_channels me se jo 'is_active' True hain
     """
+   def _get_monitored_channels(client: Client) -> set:
     monitored = set()
 
+    # Primary DB channel
     primary = getattr(client, "db", None)
     if primary:
-        monitored.add(primary)
+        try:
+            monitored.add(int(primary))
+        except (TypeError, ValueError):
+            pass
 
+    # primary_db_channel bhi check karo
+    primary2 = getattr(client, "primary_db_channel", None)
+    if primary2:
+        try:
+            monitored.add(int(primary2))
+        except (TypeError, ValueError):
+            pass
+
+    # Extra DB channels
     db_channels = getattr(client, "db_channels", {}) or {}
     for channel_id_str, channel_data in db_channels.items():
         if channel_data.get("is_active", True):
@@ -203,7 +217,10 @@ async def detect_new_batch(client: Client, message: Message):
     Agar media_group hai to debounce karke group banata hai,
     warna single-file batch turant process karta hai.
     """
-    monitored_channels = _get_monitored_channels(client)
+   monitored_channels = _get_monitored_channels(client)
+    client.LOGGER(__name__, client.name).info(
+        f"[post_manager] Message from {message.chat.id} | Monitored: {monitored_channels}"
+    )
     if message.chat.id not in monitored_channels:
         return
 

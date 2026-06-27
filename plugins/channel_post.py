@@ -1,4 +1,5 @@
 import asyncio
+import uuid
 from pyrogram import filters, Client
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 from pyrogram.errors import FloodWait
@@ -34,8 +35,157 @@ async def channel_post(client: Client, message: Message):
 
 #===============================================================#
 
+# Post Manager ke liye in-memory debounce state
+_pm_pending = {}
+DEBOUNCE_SECONDS = 3
+
+
+def _get_monitored_channels(client: Client) -> set:
+    monitored = set()
+    primary = getattr(client, "db", None)
+    if primary:
+        try:
+            monitored.add(int(primary))
+        except (TypeError, ValueError):
+            pass
+    primary2 = getattr(client, "primary_db_channel", None)
+    if primary2:
+        try:
+            monitored.add(int(primary2))
+        except (TypeError, ValueError):
+            pass
+    db_channels = getattr(client, "db_channels", {}) or {}
+    for channel_id_str, channel_data in db_channels.items():
+        if channel_data.get("is_active", True):
+            try:
+                monitored.add(int(channel_id_str))
+            except (TypeError, ValueError):
+                continue
+    return monitored
+
+
+async def _generate_batch_link(client: Client, channel_id: int, first_msg_id: int, last_msg_id: int) -> str:
+    converted_first = first_msg_id * abs(channel_id)
+    if first_msg_id == last_msg_id:
+        string = f"get-{converted_first}"
+    else:
+        converted_last = last_msg_id * abs(channel_id)
+        string = f"get-{converted_first}-{converted_last}"
+    base64_string = await encode(string)
+    return f"https://t.me/{client.username}?start={base64_string}"
+
+
+def _build_preview_text(batch_id: str, file_count: int, first_message: Message) -> str:
+    caption_preview = ""
+    if first_message.caption:
+        text = first_message.caption
+        caption_preview = text[:150] + ("…" if len(text) > 150 else "")
+    elif first_message.text:
+        text = first_message.text
+        caption_preview = text[:150] + ("…" if len(text) > 150 else "")
+    lines = [
+        "<blockquote>🆕 ɴᴀʏᴀ ʙᴀᴛᴄʜ ᴅᴇᴛᴇᴄᴛ ʜᴜᴀ!</blockquote>",
+        "",
+        f"📦 ꜰɪʟᴇs: <code>{file_count}</code>",
+    ]
+    if caption_preview:
+        lines.append(f"📝 ᴘʀᴇᴠɪᴇᴡ: {caption_preview}")
+    lines.append("")
+    lines.append("⬇️ ᴄᴀᴛᴇɢᴏʀʏ ᴄʜᴜɴᴏ:")
+    return "\n".join(lines)
+
+
+def _build_category_buttons(batch_id: str) -> InlineKeyboardMarkup:
+    from plugins.post_manager import CATEGORIES
+    buttons = []
+    row = []
+    for key, label in CATEGORIES.items():
+        row.append(InlineKeyboardButton(label, callback_data=f"pm_cat#{batch_id}#{key}"))
+        if len(row) == 2:
+            buttons.append(row)
+            row = []
+    if row:
+        buttons.append(row)
+    buttons.append([InlineKeyboardButton("❌ ᴄᴀɴᴄᴇʟ", callback_data=f"pm_cancel#{batch_id}")])
+    return InlineKeyboardMarkup(buttons)
+
+
+async def _notify_admins(client: Client, batch_id: str, first_message: Message, file_count: int):
+    admins = getattr(client, "admins", [])
+    if not admins:
+        return
+    text = _build_preview_text(batch_id, file_count, first_message)
+    markup = _build_category_buttons(batch_id)
+    for admin_id in admins:
+        try:
+            if first_message.photo or first_message.video or first_message.document:
+                await first_message.copy(chat_id=admin_id, caption=text, reply_markup=markup)
+            else:
+                await client.send_message(chat_id=admin_id, text=text, reply_markup=markup)
+        except Exception as e:
+            client.LOGGER(__name__, client.name).warning(f"[post_manager] Admin {admin_id} notify error: {e}")
+
+
+async def _finalize_batch(client: Client, group_key: str):
+    await asyncio.sleep(DEBOUNCE_SECONDS)
+
+    group = _pm_pending.pop(group_key, None)
+    if not group:
+        return
+
+    messages = group["messages"]
+    if not messages:
+        return
+
+    messages.sort(key=lambda m: m.id)
+    first_message = messages[0]
+    last_message = messages[-1]
+    channel_id = first_message.chat.id
+
+    batch_id = str(uuid.uuid4())[:8]
+    link = await _generate_batch_link(client, channel_id, first_message.id, last_message.id)
+
+    db = getattr(client, "mongodb", None)
+    if db:
+        await db.save_recent_batch(batch_id, {
+            "channel_id": channel_id,
+            "message_ids": [m.id for m in messages],
+            "first_msg_id": first_message.id,
+            "last_msg_id": last_message.id,
+            "file_count": len(messages),
+            "link": link,
+            "status": "pending",
+            "category": None,
+            "selected_channels": [],
+        })
+
+    await _notify_admins(client, batch_id, first_message, len(messages))
+
+
+#===============================================================#
+
 @Client.on_message(filters.channel & filters.incoming)
 async def new_post(client: Client, message: Message):
+
+    # ── Post Manager detection ──────────────────────────────
+    monitored = _get_monitored_channels(client)
+    client.LOGGER(__name__, client.name).info(
+        f"[post_manager] MSG from {message.chat.id} | Monitored: {monitored}"
+    )
+    if message.chat.id in monitored:
+        media_group_id = message.media_group_id
+        if media_group_id:
+            if media_group_id not in _pm_pending:
+                _pm_pending[media_group_id] = {"messages": []}
+                asyncio.create_task(_finalize_batch(client, media_group_id))
+            _pm_pending[media_group_id]["messages"].append(message)
+        else:
+            fake_key = f"single_{message.chat.id}_{message.id}"
+            _pm_pending[fake_key] = {"messages": [message]}
+            asyncio.create_task(_finalize_batch(client, fake_key))
+    # ── /Post Manager detection ─────────────────────────────
+
+    # Existing logic — share URL button lagao
     if message.chat.id != client.db:
         return
     if client.disable_btn:
@@ -50,10 +200,4 @@ async def new_post(client: Client, message: Message):
         await message.edit_reply_markup(reply_markup)
     except Exception as e:
         print(e)
-
         pass
-
-
-
-
-

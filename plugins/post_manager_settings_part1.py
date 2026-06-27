@@ -124,7 +124,8 @@ async def pm_cat(client, query):
     # Template display
     has_banner = bool(tmpl.get("banner_file_id"))
     caption_fmt = tmpl.get("caption_format", "")
-    caption_preview = (caption_fmt[:60] + "…") if len(caption_fmt) > 60 else (caption_fmt or "_ɴᴏᴛ sᴇᴛ_")
+   caption_fmt = caption_fmt or ""
+caption_preview = (caption_fmt[:60] + "…") if len(caption_fmt) > 60 else (caption_fmt or "_ɴᴏᴛ sᴇᴛ_")
 
     # Settings display
     def tog(key, default=True):

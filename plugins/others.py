@@ -266,11 +266,12 @@ async def home(client: Client, query: CallbackQuery):
     buttons = []
     if user_id in client.admins:
         buttons.append([InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings")])
+        buttons.append([InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")])
     buttons.append([InlineKeyboardButton("ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1")])
     buttons.append([InlineKeyboardButton("ʀᴇꜰᴇʀ & ᴇᴀʀɴ", callback_data="refer_menu")])
     buttons.append([InlineKeyboardButton("ᴀʙᴏᴜᴛ", callback_data="about")])
     buttons.append([InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="close")])
-
+    
     start_text = client.messages.get('START', 'No Start Message').format(
         first=query.from_user.first_name,
         last=query.from_user.last_name,

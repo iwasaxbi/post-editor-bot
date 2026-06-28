@@ -366,10 +366,12 @@ def force_sub(func):
         # Try Again button
         try:
             from_link = (message.text or "").split(" ")
+            print(f"DEBUG from_link: {from_link}")  # ye add karo
             if len(from_link) > 1 and from_link[1]:
                 try_again_link = f"https://t.me/{client.username}?start={from_link[1]}"
                 buttons.append(InlineKeyboardButton("↺ ᴛʀʏ ᴀɢᴀɪɴ", url=try_again_link))
-        except Exception:
+        except Exception as e:
+            print(f"DEBUG try again error: {e}")
             pass
 
         # Har button alag row me — clean minimal layout

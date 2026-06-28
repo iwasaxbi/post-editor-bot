@@ -363,15 +363,14 @@ def force_sub(func):
                 
                 buttons.append(InlineKeyboardButton(button_text, url=channel_link))
 
-        # Add "Try Again" button if needed
+        # Try Again button
         from_link = message.text.split(" ")
         if len(from_link) > 1:
             try_again_link = f"https://t.me/{client.username}/?start={from_link[1]}"
-            buttons.append(InlineKeyboardButton("🔄 Try Again", url=try_again_link))
+            buttons.append(InlineKeyboardButton("↺ ᴛʀʏ ᴀɢᴀɪɴ", url=try_again_link))
 
-        # Organize buttons in rows of 1 for better readability
-        buttons_markup = InlineKeyboardMarkup([[button] for button in buttons])
-        buttons_markup = None if not buttons else buttons_markup
+        # Har button alag row me — clean minimal layout
+        buttons_markup = InlineKeyboardMarkup([[btn] for btn in buttons]) if buttons else None
 
         # Edit message with status update and buttons
         try:

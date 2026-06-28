@@ -361,22 +361,41 @@ def force_sub(func):
                     else:
                         button_text = f"{channel_name}"
                 
-                buttons.append(InlineKeyboardButton(button_text, url=channel_link))
+               #===============================================================#
 
-       # Try Again button
+async def handle_fsub_check(client: Client, query):
+    """ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ button callback handler"""
+    user_id = query.from_user.id
+    data = query.data.split("#")
+    payload = data[1] if len(data) > 1 else ""
+
+    await query.answer("ᴄʜᴇᴄᴋɪɴɢ...", show_alert=False)
+
+    statuses = await check_subscription(client, user_id)
+
+    if is_user_subscribed(statuses):
         try:
-            from_link = (message.text or "").split(" ")
-            if len(from_link) > 1 and from_link[1]:
-                try_again_link = f"https://t.me/{client.username}?start={from_link[1]}"
-            else:
-                try_again_link = f"https://t.me/{client.username}?start=check"
-            buttons.append(InlineKeyboardButton("↺ ᴛʀʏ ᴀɢᴀɪɴ", url=try_again_link))
-        except Exception as e:
-            print(f"DEBUG try again error: {e}")
+            await query.message.delete()
+        except Exception:
             pass
-
-        # Har button alag row me — clean minimal layout
-        buttons_markup = InlineKeyboardMarkup([[btn] for btn in buttons]) if buttons else None
+        if payload and payload != "check":
+            from helper.helper_func import decode
+            try:
+                fake_msg_text = f"/start {payload}"
+                from pyrogram.types import Message
+                await client.send_message(user_id, f"/start {payload}")
+            except Exception:
+                pass
+        else:
+            await client.send_message(
+                user_id,
+                "✦ ᴠᴇʀɪꜰɪᴇᴅ — ʏᴏᴜ'ʀᴇ ɢᴏᴏᴅ ᴛᴏ ɢᴏ"
+            )
+    else:
+        await query.answer(
+            "✦ sᴛɪʟʟ ɴᴏᴛ ᴊᴏɪɴᴇᴅ — ᴘʟᴇᴀsᴇ ᴊᴏɪɴ ᴀʟʟ ᴄʜᴀɴɴᴇʟs",
+            show_alert=True
+        )
 
         # Edit message with status update and buttons
         try:

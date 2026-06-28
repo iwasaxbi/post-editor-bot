@@ -37,17 +37,11 @@ async def check_and_track_usage(client: Client, user_id: int):
 
     Returns: (allowed: bool, extra: dict | int | None)
       - Owner/Admin          → (True, {"is_premium": True})
-      - Premium user        → (True, {"is_premium": True})
-      - Free, limit baaki   → (True, {"is_premium": False, "wait_seconds": int, "used": int, "limit": int})
-      - Free, limit khatam  → (False, {"used": int, "limit": int})
-
-    NOTE: Ye function sirf CHECK karta hai aur count badhata hai.
-    Actual "wait karo" ya "nudge bhejo" UI is function ke baad
-    tumhe khud handle karna hoga (neeche helper functions diye hain).
+      - Premium user         → (True, {"is_premium": True})
+      - Free, credit use hua → (True, {"is_premium": False, "wait_seconds": 0, "used": int, "limit": int, "credit_used": True})
+      - Free, limit baaki    → (True, {"is_premium": False, "wait_seconds": int, "used": int, "limit": int})
+      - Free, limit khatam   → (False, {"used": int, "limit": int})
     """
-    # ✅ FIX: Owner/admins ko hamesha bypass milega — koi tracking, wait
-    # ya limit nahi. Pehle ye check missing tha isliye owner ko bhi
-    # free-user wala timer/limit message dikh raha tha.
     if user_id in client.admins:
         return True, {"is_premium": True}
 
@@ -60,6 +54,16 @@ async def check_and_track_usage(client: Client, user_id: int):
     used_before = await db.get_daily_usage(user_id)
 
     if used_before >= limit:
+        # Credit hai to use karo — wait bhi nahi, limit bhi nahi
+        credit_used = await db.use_refer_credit(user_id)
+        if credit_used:
+            return True, {
+                "is_premium": False,
+                "wait_seconds": 0,
+                "used": used_before,
+                "limit": limit,
+                "credit_used": True
+            }
         return False, {"used": used_before, "limit": limit}
 
     new_count = await db.increment_daily_usage(user_id)
@@ -70,9 +74,10 @@ async def check_and_track_usage(client: Client, user_id: int):
         "wait_seconds": wait_seconds,
         "used": new_count,
         "limit": limit,
+        "credit_used": False
     }
 
-
+   
 # ════════════════════════════════════════════════
 # 🎲 WAIT_TIMER RANDOM PHOTO HELPER
 # ════════════════════════════════════════════════

@@ -43,7 +43,7 @@ async def start_txt(client: Client, query: CallbackQuery):
         await texts(client, query)
         return await ask_text.reply("__Start text has been changed!__")
     except Exception as e:
-        return client.logger(__name__, client.name).error(e)
+       client.LOGGER(__name__, client.name).warning(f"start_txt error: {e}")
 
 #===============================================================#
 
@@ -65,7 +65,7 @@ async def force_txt(client: Client, query: CallbackQuery):
         await texts(client, query)
         return await ask_text.reply("__Force Sub text has been changed!__")
     except Exception as e:
-        return client.logger(__name__, client.name).error(e)
+       client.LOGGER(__name__, client.name).warning(f"force_txt error: {e}")
 
 #===============================================================#
 
@@ -87,8 +87,7 @@ async def about_txt(client: Client, query: CallbackQuery):
         await texts(client, query)
         return await ask_text.reply("__About text has been changed!__")
     except Exception as e:
-        return client.logger(__name__, client.name).error(e)
-
+       client.LOGGER(__name__, client.name).warning(f"about_txt error: {e}")
 #===============================================================#
 
 @Client.on_callback_query(filters.regex("^reply_txt$"))
@@ -112,4 +111,4 @@ async def reply_txt(client: Client, query: CallbackQuery):
         await texts(client, query)
         return await ask_text.reply("__Reply text has been changed!__")
     except Exception as e:
-        return client.logger(__name__, client.name).error(e)
+       client.LOGGER(__name__, client.name).warning(f"reply_txt error: {e}")

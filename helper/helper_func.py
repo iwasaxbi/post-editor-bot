@@ -364,10 +364,13 @@ def force_sub(func):
                 buttons.append(InlineKeyboardButton(button_text, url=channel_link))
 
         # Try Again button
-        from_link = message.text.split(" ")
-        if len(from_link) > 1:
-            try_again_link = f"https://t.me/{client.username}/?start={from_link[1]}"
-            buttons.append(InlineKeyboardButton("↺ ᴛʀʏ ᴀɢᴀɪɴ", url=try_again_link))
+        try:
+            from_link = (message.text or "").split(" ")
+            if len(from_link) > 1 and from_link[1]:
+                try_again_link = f"https://t.me/{client.username}?start={from_link[1]}"
+                buttons.append(InlineKeyboardButton("↺ ᴛʀʏ ᴀɢᴀɪɴ", url=try_again_link))
+        except Exception:
+            pass
 
         # Har button alag row me — clean minimal layout
         buttons_markup = InlineKeyboardMarkup([[btn] for btn in buttons]) if buttons else None

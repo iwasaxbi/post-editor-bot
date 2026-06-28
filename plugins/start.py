@@ -15,23 +15,21 @@ import asyncio
 # random.choice() khud bug-free tha (har call independent thi), lekin
 # 7-10 photos ke chhote pool me kabhi-kabhi consecutively same photo
 # aana statistically normal hai — user ko "atak gaya" jaisa feel deta hai.
-# Fix: per photo_type, last-shown photo track karo aur use current
-# choice se exclude karo (jab tak pool me sirf 1 photo na ho).
-# In-memory hi rakha hai (DB call nahi badhayi) — bot restart par reset
-# ho jayega, jo ki acceptable hai (sirf "feel" behtar karna hai).
-_last_shown_photo = {}
-
+# Fix: per photo_type, last-shown photo track karo (MongoDB me persist —
+# RAM nahi, kyunki dev ke time bot frequently restart hota hai aur RAM
+# wala tracker restart pe reset ho jata) aur use current choice se
+# exclude karo (jab tak pool me sirf 1 photo na ho).
 async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
     try:
         pool = await client.mongodb.get_random_photos(photo_type)
         if pool:
             if len(pool) > 1:
-                last = _last_shown_photo.get(photo_type)
+                last = await client.mongodb.get_last_shown_photo(photo_type)
                 choices = [p for p in pool if p != last] or pool
             else:
                 choices = pool
             chosen = random.choice(choices)
-            _last_shown_photo[photo_type] = chosen
+            await client.mongodb.set_last_shown_photo(photo_type, chosen)
             return chosen
     except Exception as e:
         client.LOGGER(__name__, client.name).warning(

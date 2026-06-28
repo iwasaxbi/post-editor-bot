@@ -437,3 +437,56 @@ async def refer_menu(client: Client, query: CallbackQuery):
     except Exception:
         await client.send_message(user_id, text, reply_markup=markup)
     await query.answer()
+
+    #===============================================================#
+
+@Client.on_callback_query(filters.regex('^preview_menu$'))
+async def preview_menu(client: Client, query: CallbackQuery):
+    if query.from_user.id not in client.admins:
+        return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs", show_alert=True)
+
+    text = (
+        "<blockquote>✦ ᴘʀᴇᴠɪᴇᴡ ᴍᴏᴅᴇ</blockquote>\n\n"
+        "sᴇʟᴇᴄᴛ ᴡʜᴀᴛ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ᴘʀᴇᴠɪᴇᴡ:"
+    )
+
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("ᴡᴀɪᴛ ᴛɪᴍᴇʀ", callback_data="preview_wait")],
+        [InlineKeyboardButton("ʟɪᴍɪᴛ ɴᴜᴅɢᴇ", callback_data="preview_limit")],
+        [InlineKeyboardButton("ʀᴇꜰᴇʀ ᴍᴇɴᴜ", callback_data="refer_menu")],
+        [InlineKeyboardButton("ᴘʟᴀɴs", callback_data="ph_plans")],
+        [InlineKeyboardButton("ʜᴏᴍᴇ", callback_data="home")]
+    ])
+
+    try:
+        await query.message.edit_text(text, reply_markup=markup)
+    except Exception:
+        await client.send_message(query.from_user.id, text, reply_markup=markup)
+    await query.answer()
+
+#===============================================================#
+
+@Client.on_callback_query(filters.regex('^preview_wait$'))
+async def preview_wait(client: Client, query: CallbackQuery):
+    if query.from_user.id not in client.admins:
+        return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs", show_alert=True)
+
+    await query.answer()
+    wait_seconds = await client.mongodb.get_free_wait_seconds()
+    limit = await client.mongodb.get_daily_limit()
+
+    from plugins.premium_hooks import show_wait_timer
+    await show_wait_timer(client, query.from_user.id, wait_seconds, 1, limit)
+
+#===============================================================#
+
+@Client.on_callback_query(filters.regex('^preview_limit$'))
+async def preview_limit(client: Client, query: CallbackQuery):
+    if query.from_user.id not in client.admins:
+        return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs", show_alert=True)
+
+    await query.answer()
+    limit = await client.mongodb.get_daily_limit()
+
+    from plugins.premium_hooks import send_limit_nudge
+    await send_limit_nudge(client, query.from_user.id, limit, limit)

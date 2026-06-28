@@ -399,15 +399,16 @@ async def photos(client, query):
         home_pool_count = len(await client.mongodb.get_random_photos("HOME"))
         about_pool_count = len(await client.mongodb.get_random_photos("ABOUT"))
         wait_timer_pool_count = len(await client.mongodb.get_random_photos("WAIT_TIMER"))
+        delivery_pool_count = len(await client.mongodb.get_random_photos("DELIVERY"))
     except Exception:
-        start_pool_count = fsub_pool_count = home_pool_count = about_pool_count = wait_timer_pool_count = 0
+        start_pool_count = fsub_pool_count = home_pool_count = about_pool_count = wait_timer_pool_count = delivery_pool_count = 0
 
     msg = f"""<blockquote>✦ ᴘʜᴏᴛᴏs sᴇᴛᴛɪɴɢs</blockquote>
 ›› **sᴛᴀʀᴛ ᴘʜᴏᴛᴏ:** `{"✓ sᴇᴛ" if client.messages.get("START_PHOTO") else "✗ ɴᴏᴛ sᴇᴛ"}`
 ›› **ꜰꜱᴜʙ ᴘʜᴏᴛᴏ:** `{"✓ sᴇᴛ" if client.messages.get("FSUB_PHOTO") else "✗ ɴᴏᴛ sᴇᴛ"}`
 
 **ʀᴀɴᴅᴏᴍ ᴘʜᴏᴛᴏs ᴘᴏᴏʟ:**
-›› sᴛᴀʀᴛ: `{start_pool_count}` | ꜰꜱᴜʙ: `{fsub_pool_count}` | ʜᴏᴍᴇ: `{home_pool_count}` | ᴀʙᴏᴜᴛ: `{about_pool_count}` | ᴡᴀɪᴛ: `{wait_timer_pool_count}`
+›› sᴛᴀʀᴛ: `{start_pool_count}` | ꜰꜱᴜʙ: `{fsub_pool_count}` | ʜᴏᴍᴇ: `{home_pool_count}` | ᴀʙᴏᴜᴛ: `{about_pool_count}` | ᴡᴀɪᴛ: `{wait_timer_pool_count}` | ᴅᴇʟɪᴠᴇʀʏ: `{delivery_pool_count}`
 
 __sɪɴɢʟᴇ ᴘʜᴏᴛᴏ ɪs ᴜsᴇᴅ ᴀs ꜰᴀʟʟʙᴀᴄᴋ ᴡʜᴇɴ ʀᴀɴᴅᴏᴍ ᴘᴏᴏʟ ɪs ᴇᴍᴘᴛʏ.__
 """
@@ -446,12 +447,13 @@ async def random_photos_menu(client, query):
         home_count = len(await client.mongodb.get_random_photos("HOME"))
         about_count = len(await client.mongodb.get_random_photos("ABOUT"))
         wait_timer_count = len(await client.mongodb.get_random_photos("WAIT_TIMER"))
+        delivery_count = len(await client.mongodb.get_random_photos("DELIVERY"))
     except Exception:
-        start_count = fsub_count = home_count = about_count = wait_timer_count = 0
+        start_count = fsub_count = home_count = about_count = wait_timer_count = delivery_count = 0
 
     msg = f"""<blockquote>🎲 ʀᴀɴᴅᴏᴍ ᴘʜᴏᴛᴏs ᴘᴏᴏʟ</blockquote>
 
-›› **sᴛᴀʀᴛ:** `{start_count}` | **ꜰꜱᴜʙ:** `{fsub_count}` | **ʜᴏᴍᴇ:** `{home_count}` | **ᴀʙᴏᴜᴛ:** `{about_count}` | **ᴡᴀɪᴛ:** `{wait_timer_count}`
+›› **sᴛᴀʀᴛ:** `{start_count}` | **ꜰꜱᴜʙ:** `{fsub_count}` | **ʜᴏᴍᴇ:** `{home_count}` | **ᴀʙᴏᴜᴛ:** `{about_count}` | **ᴡᴀɪᴛ:** `{wait_timer_count}` | **ᴅᴇʟɪᴠᴇʀʏ:** `{delivery_count}`
 
 __sᴇʟᴇᴄᴛ ᴘᴏᴏʟ ᴛᴏ ᴍᴀɴᴀɢᴇ:__
 """
@@ -466,6 +468,7 @@ __sᴇʟᴇᴄᴛ ᴘᴏᴏʟ ᴛᴏ ᴍᴀɴᴀɢᴇ:__
         ],
         [
             InlineKeyboardButton(f'ᴡᴀɪᴛ ᴛɪᴍᴇʀ ({wait_timer_count})', callback_data='rp_manage_WAIT_TIMER'),
+            InlineKeyboardButton(f'ᴅᴇʟɪᴠᴇʀʏ ({delivery_count})', callback_data='rp_manage_DELIVERY'),
         ],
         [InlineKeyboardButton('‹ ʙᴀᴄᴋ', callback_data='photos')]
     ])
@@ -473,13 +476,13 @@ __sᴇʟᴇᴄᴛ ᴘᴏᴏʟ ᴛᴏ ᴍᴀɴᴀɢᴇ:__
 
 #===============================================================#
 
-@Client.on_callback_query(filters.regex(r"^rp_manage_(START|FSUB|HOME|ABOUT|WAIT_TIMER)$"))
+@Client.on_callback_query(filters.regex(r"^rp_manage_(START|FSUB|HOME|ABOUT|WAIT_TIMER|DELIVERY)$"))
 async def rp_manage_pool(client, query):
     if not query.from_user.id in client.admins:
         return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
     await query.answer()
 
-    photo_type = query.data.split("_", 2)[-1]  # rp_manage_WAIT_TIMER → WAIT_TIMER ✓
+    photo_type = query.data.split("_", 2)[-1]  # rp_manage_WAIT_TIMER → WAIT_TIMER, rp_manage_DELIVERY → DELIVERY ✓
 
     try:
         pool = await client.mongodb.get_random_photos(photo_type)
@@ -510,13 +513,13 @@ async def rp_manage_pool(client, query):
 
 #===============================================================#
 
-@Client.on_callback_query(filters.regex(r"^rp_add_(START|FSUB|HOME|ABOUT|WAIT_TIMER)$"))
+@Client.on_callback_query(filters.regex(r"^rp_add_(START|FSUB|HOME|ABOUT|WAIT_TIMER|DELIVERY)$"))
 async def rp_add_photo(client, query):
     if not query.from_user.id in client.admins:
         return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
     await query.answer()
 
-    photo_type = query.data.split("_", 2)[-1]  # rp_add_WAIT_TIMER → WAIT_TIMER ✓
+    photo_type = query.data.split("_", 2)[-1]  # rp_add_WAIT_TIMER → WAIT_TIMER, rp_add_DELIVERY → DELIVERY ✓
     await query.message.edit_text(
         f"<blockquote>➕ ᴀᴅᴅ ᴛᴏ {photo_type} ᴘᴏᴏʟ</blockquote>\n\n__sᴇɴᴅ ᴘʜᴏᴛᴏ ᴏʀ ɪᴍᴀɢᴇ ᴜʀʟ (60s):__"
     )
@@ -549,13 +552,13 @@ async def rp_add_photo(client, query):
 
 #===============================================================#
 
-@Client.on_callback_query(filters.regex(r"^rp_rm_(START|FSUB|HOME|ABOUT|WAIT_TIMER)$"))
+@Client.on_callback_query(filters.regex(r"^rp_rm_(START|FSUB|HOME|ABOUT|WAIT_TIMER|DELIVERY)$"))
 async def rp_rm_photo(client, query):
     if not query.from_user.id in client.admins:
         return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
     await query.answer()
 
-    photo_type = query.data.split("_", 2)[-1]  # rp_rm_WAIT_TIMER → WAIT_TIMER ✓
+    photo_type = query.data.split("_", 2)[-1]  # rp_rm_WAIT_TIMER → WAIT_TIMER, rp_rm_DELIVERY → DELIVERY ✓
 
     try:
         pool = await client.mongodb.get_random_photos(photo_type)
@@ -600,13 +603,13 @@ async def rp_rm_photo(client, query):
 
 #===============================================================#
 
-@Client.on_callback_query(filters.regex(r"^rp_clear_(START|FSUB|HOME|ABOUT|WAIT_TIMER)$"))
+@Client.on_callback_query(filters.regex(r"^rp_clear_(START|FSUB|HOME|ABOUT|WAIT_TIMER|DELIVERY)$"))
 async def rp_clear_pool(client, query):
     if not query.from_user.id in client.admins:
         return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
     await query.answer()
 
-    photo_type = query.data.split("_", 2)[-1]  # rp_clear_WAIT_TIMER → WAIT_TIMER ✓
+    photo_type = query.data.split("_", 2)[-1]  # rp_clear_WAIT_TIMER → WAIT_TIMER, rp_clear_DELIVERY → DELIVERY ✓
 
     try:
         await client.mongodb.clear_random_photos(photo_type)

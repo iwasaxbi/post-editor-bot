@@ -686,6 +686,96 @@ class MongoDB:
             upsert=True
         )
 
+    # ════════════════════════════════════════════════
+    # ✅ PREMIUM HOOK SYSTEM — DAILY USAGE TRACKING
+    # ════════════════════════════════════════════════
+    # Har free user ka roz ka file-usage track karta hai.
+    # Collection: settings_data, key format: "daily_usage_<user_id>"
+    # Structure: { "count": int, "date": "YYYY-MM-DD" }
+    # Date change hone par count automatically 0 se shuru ho jata hai
+    # (kyunki purani date ka record match nahi karega).
+
+    async def get_daily_usage(self, user_id: int) -> int:
+        """
+        User ka AAJ ka usage count lao.
+        Agar last record purani date ka hai, to 0 return karo (auto-reset).
+        """
+        today = datetime.now().strftime("%Y-%m-%d")
+        key = f"daily_usage_{user_id}"
+        data = await self.settings_data.find_one({"_id": key})
+        if not data:
+            return 0
+        if data.get("date") != today:
+            return 0  # Purana din — count reset maano
+        return data.get("count", 0)
+
+    async def increment_daily_usage(self, user_id: int) -> int:
+        """
+        User ka usage count +1 karo (file deliver hone par call karo).
+        Agar naya din hai, to count 1 se shuru hoga (auto-reset).
+        Returns: naya count (increment ke baad)
+        """
+        today = datetime.now().strftime("%Y-%m-%d")
+        key = f"daily_usage_{user_id}"
+        current = await self.get_daily_usage(user_id)  # already date-aware hai
+        new_count = current + 1
+        await self.settings_data.update_one(
+            {"_id": key},
+            {"$set": {"count": new_count, "date": today}},
+            upsert=True
+        )
+        return new_count
+
+    async def reset_daily_usage(self, user_id: int):
+        """Manually ek user ka usage reset karo (admin override ke liye)."""
+        key = f"daily_usage_{user_id}"
+        await self.settings_data.delete_one({"_id": key})
+
+    async def get_daily_limit(self) -> int:
+        """
+        Free users ka daily file limit fetch karo (default 10).
+        Admin isko settings se change kar sakta hai (bot_settings me).
+        """
+        return await self.get_bot_setting("free_daily_limit", default=10)
+
+    async def set_daily_limit(self, limit: int):
+        """Admin free users ka daily limit change kare."""
+        await self.update_bot_setting("free_daily_limit", limit)
+
+    async def get_free_wait_seconds(self) -> int:
+        """Free users ka wait-timer (seconds) fetch karo (default 10)."""
+        return await self.get_bot_setting("free_wait_seconds", default=10)
+
+    async def set_free_wait_seconds(self, seconds: int):
+        """Admin free users ka wait-timer change kare."""
+        await self.update_bot_setting("free_wait_seconds", seconds)
+
+    # ════════════════════════════════════════════════
+    # ✅ PREMIUM HOOK SYSTEM — SOCIAL PROOF COUNT
+    # ════════════════════════════════════════════════
+    # "X users already premium le chuke hain" dikhane ke liye.
+    # NOTE: Ye get_pros_list() jaisa hi real-time count hai (expired wale
+    # exclude karta hai), bas ek dedicated alag method hai clarity ke liye.
+
+    async def get_total_premium_count(self) -> int:
+        """Total kitne ACTIVE premium users hain, abhi tak."""
+        current_time = datetime.now()
+        count = await self.premium_users.count_documents({
+            '$or': [
+                {'expiry_date': None},
+                {'expiry_date': {'$exists': False}},
+                {'expiry_date': {'$gt': current_time}}
+            ]
+        })
+        return count
+
+    async def get_all_time_premium_count(self) -> int:
+        """
+        Sab time ka total (expired bhi included) — agar tu 'X log ab tak
+        le chuke hain' jaisa bigger number dikhana chahta hai (zyada impressive).
+        """
+        return await self.premium_users.count_documents({})
+
         # ════════════════════════════════════════════════
     # ✅ AUTO POST SYSTEM — POST CHANNELS FUNCTIONS
     # ════════════════════════════════════════════════

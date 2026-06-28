@@ -79,34 +79,26 @@ async def check_and_track_usage(client: Client, user_id: int):
 async def show_wait_timer(client: Client, chat_id: int, wait_seconds: int, used: int, limit: int):
     """
     Free user ko file milne se pehle countdown dikhata hai.
-    Premium ka subtle reminder bhi saath me hota hai.
+    Minimal, Kafka-bot-style small-caps text — no progress bar, no clutter.
+    used/limit params signature compatibility ke liye rakhe hain (call sites
+    nahi todna), lekin display me ab use nahi hote.
     """
     if wait_seconds <= 0:
         return
 
-    bar_filled = "█" * used
-    bar_empty = "░" * max(0, limit - used)
-
-    msg = await client.send_message(
-        chat_id=chat_id,
-        text=(
-            f"<blockquote>⏱️ ᴛᴀɪᴍᴇʀ: {wait_seconds}s</blockquote>\n\n"
-            f"📊 ᴀᴀᴊ ᴋᴀ ᴜsᴀɢᴇ: <code>{used}/{limit}</code>\n"
-            f"[{bar_filled}{bar_empty}]\n\n"
-            f"💎 <i>ᴘʀᴇᴍɪᴜᴍ ᴍᴇ ʏᴇ ᴡᴀɪᴛ 0 sᴇᴄ ʜᴏ ᴊᴀᴀᴛᴀ ʜᴀɪ ⚡</i>"
+    def _timer_text(n: int) -> str:
+        return (
+            f"<blockquote>✦ ᴜɴʟᴏᴄᴋɪɴɢ ʏᴏᴜʀ ꜰɪʟᴇ... {n}s</blockquote>\n\n"
+            "✦ ᴘʀᴇᴍɪᴜᴍ ᴍᴇᴍʙᴇʀs sᴋɪᴘ ᴛʜᴇ ᴡᴀɪᴛ"
         )
-    )
+
+    msg = await client.send_message(chat_id=chat_id, text=_timer_text(wait_seconds))
 
     for remaining in range(wait_seconds - 1, -1, -1):
         await asyncio.sleep(1)
         if remaining > 0:
             try:
-                await msg.edit_text(
-                    f"<blockquote>⏱️ ᴛᴀɪᴍᴇʀ: {remaining}s</blockquote>\n\n"
-                    f"📊 ᴀᴀᴊ ᴋᴀ ᴜsᴀɢᴇ: <code>{used}/{limit}</code>\n"
-                    f"[{bar_filled}{bar_empty}]\n\n"
-                    f"💎 <i>ᴘʀᴇᴍɪᴜᴍ ᴍᴇ ʏᴇ ᴡᴀɪᴛ 0 sᴇᴄ ʜᴏ ᴊᴀᴀᴛᴀ ʜᴀɪ ⚡</i>"
-                )
+                await msg.edit_text(_timer_text(remaining))
             except Exception:
                 pass
 
@@ -125,26 +117,17 @@ async def send_limit_nudge(client: Client, chat_id: int, used: int, limit: int):
     Jab free user ka daily limit khatam ho jaye, ye message bhejo.
     File deliver MAT karna is case me.
     """
-    db = client.mongodb
-    premium_count = await db.get_total_premium_count()
-
-    bar_filled = "█" * limit
+    # NOTE: used/limit ab display me direct use nahi hote (minimal style),
+    # params signature compatibility ke liye rakhe hain.
     text = (
-        "<blockquote>🚫 ᴀᴀᴊ ᴋᴀ ꜰʀᴇᴇ ʟɪᴍɪᴛ ᴋʜᴀᴛᴀᴍ!</blockquote>\n\n"
-        f"📊 ᴜsᴀɢᴇ: <code>{used}/{limit}</code>\n"
-        f"[{bar_filled}] 💯\n\n"
-        "⏳ ᴋᴀʟ ᴘʜɪʀ sᴇ <b>10 ꜰɪʟᴇs ꜰʀᴇᴇ</b> ᴍɪʟᴇɴɢɪ\n"
-        "ʏᴀ...\n\n"
-        "💎 <b>ᴘʀᴇᴍɪᴜᴍ ʟᴏ, ᴀʙʜɪ ᴄᴏɴᴛɪɴᴜᴇ ᴋᴀʀᴏ!</b>\n"
-        "✦ ᴜɴʟɪᴍɪᴛᴇᴅ ꜰɪʟᴇs\n"
-        "✦ 0 sᴇᴄ ᴡᴀɪᴛ\n"
-        "✦ sɪʀᴀ̅ ɪᴍᴇᴅɪᴀᴛᴇ ᴅᴏᴡɴʟᴏᴀᴅ\n\n"
-        f"🎉 <i>{premium_count} ᴜsᴇʀs ᴀʟʀᴇᴀᴅʏ ᴘʀᴇᴍɪᴜᴍ ʟᴇ ᴄʜᴜᴋᴇ ʜᴀɪɴ!</i>"
+        "<blockquote>✦ ʏᴏᴜ'ᴠᴇ ᴜɴʟᴏᴄᴋᴇᴅ ᴀʟʟ ꜰʀᴇᴇ ꜰɪʟᴇs ꜰᴏʀ ᴛᴏᴅᴀʏ\n"
+        "ᴄᴏᴍᴇ ʙᴀᴄᴋ ᴛᴏᴍᴏʀʀᴏᴡ ꜰᴏʀ ᴍᴏʀᴇ</blockquote>\n\n"
+        "✦ ᴘʀᴇᴍɪᴜᴍ ᴍᴇᴍʙᴇʀs ɢᴇᴛ ᴜɴʟɪᴍɪᴛᴇᴅ ᴀᴄᴄᴇss, ᴀɴʏᴛɪᴍᴇ"
     )
 
     markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🔓 ᴘʀᴇᴍɪᴜᴍ ʟᴏ", callback_data="ph_plans")],
-        [InlineKeyboardButton("⏳ ᴋᴀʟ ᴘʜɪʀ ᴀᴀᴜɴɢᴀ", callback_data="ph_close")],
+        [InlineKeyboardButton("ᴘʀᴇᴍɪᴜᴍ", callback_data="ph_plans")],
+        [InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="ph_close")],
     ])
 
     await client.send_message(chat_id=chat_id, text=text, reply_markup=markup)

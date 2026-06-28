@@ -178,33 +178,36 @@ async def send_limit_nudge(client: Client, chat_id: int, used: int, limit: int):
 # ════════════════════════════════════════════════
 # 📊 COMPARISON TABLE — /plans command
 # ════════════════════════════════════════════════
+# ✅ REDESIGNED (Kafka-minimal style, same as show_wait_timer/send_limit_nudge):
+#    - Emoji-heavy table hata ke clean blockquote + minimal ✦ lines
+#    - "X users premium le chuke hain" (jo 0 dikha raha tha, ulta FOMO
+#      create kar raha tha) HATA diya — fixed exciting line use hoti hai
+#      jo hamesha same rahegi, kisi DB count par depend nahi karti
 
 async def _build_comparison_text(client: Client) -> str:
     db = client.mongodb
     limit = await db.get_daily_limit()
     wait = await db.get_free_wait_seconds()
-    premium_count = await db.get_total_premium_count()
 
     return (
-        "<blockquote>💎 ꜰʀᴇᴇ ᴠs ᴘʀᴇᴍɪᴜᴍ</blockquote>\n\n"
-        "<b>            🆓 ꜰʀᴇᴇ      💎 ᴘʀᴇᴍɪᴜᴍ</b>\n"
-        f"ꜰɪʟᴇs/ᴅᴀʏ     {limit}        ♾️\n"
-        f"ᴡᴀɪᴛ ᴛɪᴍᴇ     {wait}s        0s ⚡\n"
-        "ꜰᴏʀᴄᴇ-sᴜʙ     ᴀʟʟ        1 ᴄʜᴀɴɴᴇʟ\n"
-        "ꜰɪʟᴇ sɪᴢᴇ     2ɢʙ        ᴜɴʟɪᴍɪᴛᴇᴅ\n"
-        "ᴀᴅs          ʜᴀᴀɴ       ɴᴀʜɪ ✓\n\n"
-        f"🎉 <i>{premium_count} ᴜsᴇʀs ᴀʟʀᴇᴀᴅʏ ᴘʀᴇᴍɪᴜᴍ ʟᴇ ᴄʜᴜᴋᴇ ʜᴀɪɴ!</i>\n\n"
-        "⬇️ ᴀᴘɴᴀ ᴘʟᴀɴ ᴄʜᴜɴᴏ:"
+        "<blockquote>✦ ꜰʀᴇᴇ ᴠs ᴘʀᴇᴍɪᴜᴍ</blockquote>\n\n"
+        f"ꜰɪʟᴇs ᴘᴇʀ ᴅᴀʏ      <b>{limit}</b>  →  <b>∞</b>\n"
+        f"ᴡᴀɪᴛ ᴛɪᴍᴇ         <b>{wait}s</b>  →  <b>0s</b>\n"
+        "ꜰᴏʀᴄᴇ-sᴜʙ          <b>ᴀʟʟ</b>  →  <b>1 ᴄʜᴀɴɴᴇʟ</b>\n"
+        "ꜰɪʟᴇ sɪᴢᴇ          <b>2ɢʙ</b>  →  <b>ᴜɴʟɪᴍɪᴛᴇᴅ</b>\n"
+        "ᴀᴅs               <b>ʏᴇs</b>  →  <b>ɴᴏɴᴇ</b>\n\n"
+        "✦ ɴᴏ ʟɪᴍɪᴛs. ɴᴏ ᴅᴇʟᴀʏs. ᴊᴜsᴛ ꜰɪʟᴇs.\n\n"
+        "ᴄʜᴏᴏsᴇ ʏᴏᴜʀ ᴘʟᴀɴ:"
     )
 
 
 def _plans_markup() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("🥉 ʙʀᴏɴᴢᴇ", callback_data="ph_plan_bronze"),
-         InlineKeyboardButton("🥈 sɪʟᴠᴇʀ", callback_data="ph_plan_silver")],
-        [InlineKeyboardButton("🥇 ɢᴏʟᴅ", callback_data="ph_plan_gold"),
-         InlineKeyboardButton("💍 ᴅɪᴀᴍᴏɴᴅ", callback_data="ph_plan_diamond")],
-        [InlineKeyboardButton("❌ ᴄʟᴏsᴇ", callback_data="ph_close")],
+        [InlineKeyboardButton("ʙʀᴏɴᴢᴇ", callback_data="ph_plan_bronze"),
+         InlineKeyboardButton("sɪʟᴠᴇʀ", callback_data="ph_plan_silver")],
+        [InlineKeyboardButton("ɢᴏʟᴅ", callback_data="ph_plan_gold"),
+         InlineKeyboardButton("ᴅɪᴀᴍᴏɴᴅ", callback_data="ph_plan_diamond")],
+        [InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="ph_close")],
     ])
 
 
@@ -238,10 +241,10 @@ async def on_close_callback(client: Client, cq: CallbackQuery):
 # Admin yahan se prices/duration/UPI details change kar sakta hai.
 
 PLAN_DETAILS = {
-    "bronze": {"emoji": "🥉", "name": "ʙʀᴏɴᴢᴇ", "price": 29, "days": 7},
-    "silver": {"emoji": "🥈", "name": "sɪʟᴠᴇʀ", "price": 79, "days": 30},
-    "gold": {"emoji": "🥇", "name": "ɢᴏʟᴅ", "price": 199, "days": 90},
-    "diamond": {"emoji": "💎", "name": "ᴅɪᴀᴍᴏɴᴅ", "price": 349, "days": 180},
+    "bronze": {"name": "ʙʀᴏɴᴢᴇ", "price": 29, "days": 7},
+    "silver": {"name": "sɪʟᴠᴇʀ", "price": 79, "days": 30},
+    "gold": {"name": "ɢᴏʟᴅ", "price": 199, "days": 90},
+    "diamond": {"name": "ᴅɪᴀᴍᴏɴᴅ", "price": 349, "days": 180},
 }
 
 # ⚠️ QR code ka Telegram file_id yahan daal do (text UPI ID nahi — number safe rahega)
@@ -255,40 +258,40 @@ def _plan_detail_text(plan_key: str) -> str:
     plan = PLAN_DETAILS[plan_key]
     per_day = round(plan["price"] / plan["days"], 1)
     return (
-        f"<blockquote>{plan['emoji']} {plan['name']} ᴘʟᴀɴ</blockquote>\n\n"
-        f"💰 ᴘʀɪᴄᴇ: <b>₹{plan['price']}</b>\n"
-        f"📅 ᴅᴜʀᴀᴛɪᴏɴ: <b>{plan['days']} ᴅɪɴ</b>\n"
-        f"📊 ʀᴏᴊ ᴋᴀ ᴋʜᴀʀᴄʜ: ~₹{per_day}/ᴅᴀʏ\n\n"
+        f"<blockquote>✦ {plan['name']} ᴘʟᴀɴ</blockquote>\n\n"
+        f"ᴘʀɪᴄᴇ        <b>₹{plan['price']}</b>\n"
+        f"ᴅᴜʀᴀᴛɪᴏɴ     <b>{plan['days']} ᴅᴀʏs</b>\n"
+        f"ᴘᴇʀ ᴅᴀʏ      ~₹{per_day}\n\n"
         "✦ ᴜɴʟɪᴍɪᴛᴇᴅ ꜰɪʟᴇs\n"
-        "✦ 0 sᴇᴄ ᴡᴀɪᴛ\n"
-        "✦ ꜰᴏʀᴄᴇ-sᴜʙ sɪʀᴀ̅ 1 ᴄʜᴀɴɴᴇʟ\n"
+        "✦ 0s ᴡᴀɪᴛ\n"
+        "✦ ꜰᴏʀᴄᴇ-sᴜʙ ᴊᴜsᴛ 1 ᴄʜᴀɴɴᴇʟ\n"
         "✦ ᴀᴅs-ꜰʀᴇᴇ\n\n"
-        "⬇️ ɪs ᴘʟᴀɴ ᴋᴏ ʟᴇɴᴇ ᴋᴇ ʟɪʏᴇ ɴɪᴄʜᴇ ᴅᴀʙᴀᴏ:"
+        "ʀᴇᴀᴅʏ ᴛᴏ ᴜᴘɢʀᴀᴅᴇ?"
     )
 
 
 def _plan_detail_markup(plan_key: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("💳 ʙᴜʏ ɴᴏᴡ", callback_data=f"ph_buy_{plan_key}")],
-        [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ", callback_data="ph_plans")],
+        [InlineKeyboardButton("ʙᴜʏ ɴᴏᴡ", callback_data=f"ph_buy_{plan_key}")],
+        [InlineKeyboardButton("ʙᴀᴄᴋ", callback_data="ph_plans")],
     ])
 
 
 def _payment_caption(plan_key: str) -> str:
     plan = PLAN_DETAILS[plan_key]
-    contacts = " ᴀᴜʀ ".join(PAYMENT_CONTACTS)
+    contacts = " ᴏʀ ".join(PAYMENT_CONTACTS)
     return (
-        f"<blockquote>{plan['emoji']} {plan['name']} ᴘʟᴀɴ — ₹{plan['price']}</blockquote>\n\n"
-        f"1️⃣ ɪs QR ᴋᴏ sᴄᴀɴ ᴋᴀʀᴏ ᴀᴜʀ ₹{plan['price']} ʙʜᴇᴊᴏ\n\n"
-        f"2️⃣ ᴘᴀʏᴍᴇɴᴛ sᴄʀᴇᴇɴsʜᴏᴛ ʏᴀʜᴀ ʙʜᴇᴊᴏ: {contacts}\n\n"
-        "3️⃣ ᴅᴏ ᴍɪɴᴜᴛ ᴍᴇ ᴘʟᴀɴ ᴀᴄᴛɪᴠᴀᴛᴇ ʜᴏ ᴊᴀᴀʏᴇɢᴀ ✅"
+        f"<blockquote>✦ {plan['name']} ᴘʟᴀɴ — ₹{plan['price']}</blockquote>\n\n"
+        f"1. sᴄᴀɴ ᴛʜᴇ QR ᴀɴᴅ ᴘᴀʏ ₹{plan['price']}\n"
+        f"2. sᴇɴᴅ ᴛʜᴇ sᴄʀᴇᴇɴsʜᴏᴛ ᴛᴏ: {contacts}\n"
+        "3. ᴘʟᴀɴ ᴀᴄᴛɪᴠᴀᴛᴇs ɪɴ ᴀ ꜰᴇᴡ ᴍɪɴᴜᴛᴇs"
     )
 
 
 def _payment_markup() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ", callback_data="ph_plans")],
-        [InlineKeyboardButton("❌ ᴄʟᴏsᴇ", callback_data="ph_close")],
+        [InlineKeyboardButton("ʙᴀᴄᴋ", callback_data="ph_plans")],
+        [InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="ph_close")],
     ])
 
 

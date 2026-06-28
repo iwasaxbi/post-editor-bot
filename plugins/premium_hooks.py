@@ -24,6 +24,7 @@ Flow:
 from pyrogram import Client, filters
 from pyrogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 import asyncio
+import random
 
 
 # ════════════════════════════════════════════════
@@ -73,13 +74,32 @@ async def check_and_track_usage(client: Client, user_id: int):
 
 
 # ════════════════════════════════════════════════
-# ⏳ FREE USER WAIT TIMER (countdown message)
+# 🎲 WAIT_TIMER RANDOM PHOTO HELPER
 # ════════════════════════════════════════════════
+# show_wait_timer aur send_limit_nudge dono isi pool se photo lete hain.
+# Pool admin panel se manage hota hai (settings.py me "WAIT_TIMER" type
+# add karna hoga rp_manage_/random_photos_menu regex me).
+
+async def _get_wait_timer_photo(client: Client) -> str | None:
+    """
+    WAIT_TIMER pool se ek random photo file_id/url uthao.
+    Pool empty ho to None return karega (caller fallback text-only chalega).
+    """
+    try:
+        pool = await client.mongodb.get_random_photos("WAIT_TIMER")
+    except Exception:
+        pool = []
+    if not pool:
+        return None
+    return random.choice(pool)
+
 
 async def show_wait_timer(client: Client, chat_id: int, wait_seconds: int, used: int, limit: int):
     """
     Free user ko file milne se pehle countdown dikhata hai.
     Minimal, Kafka-bot-style small-caps text — no progress bar, no clutter.
+    Ab ek random anime image (WAIT_TIMER pool se) ke saath bhejta hai,
+    jaise Kafka/Meww bots karte hain. Pool empty ho to plain text fallback.
     used/limit params signature compatibility ke liye rakhe hain (call sites
     nahi todna), lekin display me ab use nahi hote.
     """
@@ -92,13 +112,26 @@ async def show_wait_timer(client: Client, chat_id: int, wait_seconds: int, used:
             "✦ ᴘʀᴇᴍɪᴜᴍ ᴍᴇᴍʙᴇʀs sᴋɪᴘ ᴛʜᴇ ᴡᴀɪᴛ"
         )
 
-    msg = await client.send_message(chat_id=chat_id, text=_timer_text(wait_seconds))
+    photo = await _get_wait_timer_photo(client)
+
+    if photo:
+        try:
+            msg = await client.send_photo(chat_id=chat_id, photo=photo, caption=_timer_text(wait_seconds))
+        except Exception:
+            # Photo bhejna fail hua (invalid file_id/url) — text fallback
+            photo = None
+            msg = await client.send_message(chat_id=chat_id, text=_timer_text(wait_seconds))
+    else:
+        msg = await client.send_message(chat_id=chat_id, text=_timer_text(wait_seconds))
 
     for remaining in range(wait_seconds - 1, -1, -1):
         await asyncio.sleep(1)
         if remaining > 0:
             try:
-                await msg.edit_text(_timer_text(remaining))
+                if photo:
+                    await msg.edit_caption(_timer_text(remaining))
+                else:
+                    await msg.edit_text(_timer_text(remaining))
             except Exception:
                 pass
 
@@ -129,6 +162,15 @@ async def send_limit_nudge(client: Client, chat_id: int, used: int, limit: int):
         [InlineKeyboardButton("ᴘʀᴇᴍɪᴜᴍ", callback_data="ph_plans")],
         [InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="ph_close")],
     ])
+
+    photo = await _get_wait_timer_photo(client)
+
+    if photo:
+        try:
+            await client.send_photo(chat_id=chat_id, photo=photo, caption=text, reply_markup=markup)
+            return
+        except Exception:
+            pass  # Photo fail hua to text fallback neeche chalega
 
     await client.send_message(chat_id=chat_id, text=text, reply_markup=markup)
 

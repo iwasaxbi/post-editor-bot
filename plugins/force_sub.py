@@ -103,3 +103,11 @@ async def rm_fsub(client: Client, query: CallbackQuery):
         return await ask_channel_info.reply(f"__Channel with id: `{channel_id}` has been removed as a force sub channel!!__")
     except Exception as e:
         return await ask_channel_info.reply(f"**Error:** `{e}`")
+
+        #===============================================================#
+
+from helper.helper_func import handle_fsub_check
+
+@Client.on_callback_query(filters.regex(r"^fsub_check#"))
+async def fsub_check_callback(client: Client, query: CallbackQuery):
+    await handle_fsub_check(client, query)

@@ -65,7 +65,17 @@ async def start_command(client: Client, message: Message):
                 return await message.reply("Couldn't generate short link.")
 
             short_photo = await client.mongodb.get_message_setting("SHORT_PIC", default="")
-            short_caption = await client.mongodb.get_message_setting("SHORT_MSG", default="Please complete the steps to get your link.")
+            short_caption_template = await client.mongodb.get_message_setting("SHORT_MSG", default="Please complete the steps to get your link.")
+            try:
+                short_caption = short_caption_template.format(
+                    first=message.from_user.first_name,
+                    last=message.from_user.last_name,
+                    username=None if not message.from_user.username else '@' + message.from_user.username,
+                    mention=message.from_user.mention,
+                    id=message.from_user.id
+                )
+            except (KeyError, IndexError):
+                short_caption = short_caption_template
 
             await client.send_photo(
                 chat_id=message.chat.id,

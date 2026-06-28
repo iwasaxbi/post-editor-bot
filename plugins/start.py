@@ -259,10 +259,10 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-    # Normal start message
+   # Normal start message
     else:
         # Admin ke liye settings button upar, baaki buttons neeche
-       buttons = []
+        buttons = []
         if user_id in client.admins:
             buttons.append([InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings")])
             buttons.append([InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")])

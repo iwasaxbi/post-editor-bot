@@ -66,7 +66,6 @@ async def start_command(client: Client, message: Message):
 
             short_photo = await client.mongodb.get_message_setting("SHORT_PIC", default="")
             short_caption = await client.mongodb.get_message_setting("SHORT_MSG", default="Please complete the steps to get your link.")
-            tutorial_link = "#"
 
             await client.send_photo(
                 chat_id=message.chat.id,
@@ -74,11 +73,7 @@ async def start_command(client: Client, message: Message):
                 caption=short_caption,
                 reply_markup=InlineKeyboardMarkup([
                     [
-                        InlineKeyboardButton("• ᴏᴘᴇɴ ʟɪɴᴋ", url=short_link),
-                        InlineKeyboardButton("ᴛᴜᴛᴏʀɪᴀʟ •", url=tutorial_link)
-                    ],
-                    [
-                        InlineKeyboardButton(" • ʙᴜʏ ᴘʀᴇᴍɪᴜᴍ •", url="#")
+                        InlineKeyboardButton("• ᴏᴘᴇɴ ʟɪɴᴋ •", url=short_link)
                     ]
                 ])
             )
@@ -281,9 +276,8 @@ async def request_command(client: Client, message: Message):
         return
 
     if not is_user_premium:
-        BUTTON_URL = "#"
         reply_markup = InlineKeyboardMarkup([
-            [InlineKeyboardButton("💎 Upgrade to Premium", url=BUTTON_URL)]
+            [InlineKeyboardButton("💎 Upgrade to Premium", callback_data="ph_plans")]
         ])
         await message.reply(
             "❌ **You are not a premium user.**\nUpgrade to premium to access this feature.",

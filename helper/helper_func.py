@@ -461,40 +461,79 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
     """Send one notification for batch of files and delete all after timer"""
     if not messages:
         return
-        
-    # Send single countdown notification
-    notification_msg = await client.send_message(
-        chat_id=chat_id,
-        text=DEL_MSG.format(username=bot_username, time=convert_time(delay_time)),
-        disable_web_page_preview=True
+
+    # DELIVERY pool se random photo fetch
+    delivery_photo = None
+    try:
+        import random
+        pool = await client.mongodb.get_random_photos("DELIVERY")
+        if pool:
+            delivery_photo = random.choice(pool)
+    except Exception as e:
+        print(f"DELIVERY pool fetch failed: {e}")
+
+    del_text = (
+        f"<blockquote>✦ ꜰɪʟᴇs ᴅᴇʟɪᴠᴇʀᴇᴅ</blockquote>\n"
+        f"›› ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇ ɪɴ: <a href='https://t.me/{bot_username}'>{convert_time(delay_time)}</a>\n"
+        f"›› ꜰᴏʀᴡᴀʀᴅ ᴛᴏ sᴀᴠᴇᴅ ᴍᴇssᴀɢᴇs ᴛᴏ ᴋᴇᴇᴘ ᴛʜᴇᴍ."
     )
-    
+
+    try:
+        if delivery_photo:
+            notification_msg = await client.send_photo(
+                chat_id=chat_id,
+                photo=delivery_photo,
+                caption=del_text,
+            )
+        else:
+            notification_msg = await client.send_message(
+                chat_id=chat_id,
+                text=del_text,
+                disable_web_page_preview=True
+            )
+    except Exception as e:
+        print(f"Error sending delivery notification: {e}")
+        return
+
     await asyncio.sleep(delay_time)
-    
-    # Delete all file messages
+
+    # Sab files delete karo
     for msg in messages:
         try:
             await msg.delete()
         except Exception as e:
             print(f"Error deleting message {getattr(msg, 'id', 'Unknown')}: {e}")
-    
-    # Update notification with get files button
+
+    # Notification update karo
+    deleted_text = (
+        f"<blockquote>✦ ꜰɪʟᴇs ᴅᴇʟᴇᴛᴇᴅ</blockquote>\n"
+        f"›› ꜰɪʟᴇs ʜᴀᴠᴇ ʙᴇᴇɴ ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇᴅ."
+    )
+
     try:
         if transfer_link:
-            try:
-                name = "• ɢᴇᴛ ғɪʟᴇs •"
-                link = f"https://t.me/{bot_username}?start={transfer_link}"
-                button = [[InlineKeyboardButton(text=name, url=link), InlineKeyboardButton(text="ᴄʟᴏsᴇ •", callback_data="close")]]
-                
+            name = "✦ ɢᴇᴛ ꜰɪʟᴇs"
+            link = f"https://t.me/{bot_username}?start={transfer_link}"
+            button = [[
+                InlineKeyboardButton(text=name, url=link),
+                InlineKeyboardButton(text="ᴄʟᴏsᴇ", callback_data="close")
+            ]]
+            if delivery_photo:
+                await notification_msg.edit_caption(
+                    caption=deleted_text,
+                    reply_markup=InlineKeyboardMarkup(button)
+                )
+            else:
                 await notification_msg.edit_text(
-                    text=f"<b>›› Pʀᴇᴠɪᴏᴜs Mᴇssᴀɢᴇ ᴡᴀs Dᴇʟᴇᴛᴇᴅ\n\nIғ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ɢᴇᴛ ᴛʜᴇ ғɪʟᴇs ᴀɢᴀɪɴ, ᴛʜᴇɴ ᴄʟɪᴄᴋ: <a href={link}>{name}</a> ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴇʟsᴇ ᴄʟᴏsᴇ ᴛʜɪs ᴍᴇssᴀɢᴇ.</b>",
+                    text=deleted_text,
                     reply_markup=InlineKeyboardMarkup(button),
                     disable_web_page_preview=True
                 )
-            except Exception as e:
-                await notification_msg.edit_text(f"<b>›› Pʀᴇᴠɪᴏᴜs Mᴇssᴀɢᴇ ᴡᴀs Dᴇʟᴇᴛᴇᴅ</b>")
-                print(f"Error editing notification message: {e}")
         else:
-            await notification_msg.edit_text(f"<b>Pʀᴇᴠɪᴏᴜs Mᴇssᴀɢᴇ ᴡᴀs Dᴇʟᴇᴛᴇᴅ</b>")
+            if delivery_photo:
+                await notification_msg.edit_caption(caption=deleted_text)
+            else:
+                await notification_msg.edit_text(text=deleted_text, disable_web_page_preview=True)
     except Exception as e:
         print(f"Error updating notification message: {e}")
+                  

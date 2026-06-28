@@ -11,6 +11,8 @@ Flow:
         ↓
   check_and_track_usage(client, user_id) call karo
         ↓
+  Owner/Admin hai? → (True, {"is_premium": True}) → seedha file do
+        ↓ NO
   Premium hai? → (True, None) → seedha file do, wait mat karo
         ↓ NO
   Aaj ka limit khatam ho gaya? → (False, nudge_data) → file MAT do,
@@ -33,6 +35,7 @@ async def check_and_track_usage(client: Client, user_id: int):
     File deliver karne SE PEHLE ye call karo.
 
     Returns: (allowed: bool, extra: dict | int | None)
+      - Owner/Admin          → (True, {"is_premium": True})
       - Premium user        → (True, {"is_premium": True})
       - Free, limit baaki   → (True, {"is_premium": False, "wait_seconds": int, "used": int, "limit": int})
       - Free, limit khatam  → (False, {"used": int, "limit": int})
@@ -41,6 +44,12 @@ async def check_and_track_usage(client: Client, user_id: int):
     Actual "wait karo" ya "nudge bhejo" UI is function ke baad
     tumhe khud handle karna hoga (neeche helper functions diye hain).
     """
+    # ✅ FIX: Owner/admins ko hamesha bypass milega — koi tracking, wait
+    # ya limit nahi. Pehle ye check missing tha isliye owner ko bhi
+    # free-user wala timer/limit message dikh raha tha.
+    if user_id in client.admins:
+        return True, {"is_premium": True}
+
     db = client.mongodb
 
     if await db.is_pro(user_id):

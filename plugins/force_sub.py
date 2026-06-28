@@ -106,8 +106,7 @@ async def rm_fsub(client: Client, query: CallbackQuery):
 
         #===============================================================#
 
-from helper.helper_func import handle_fsub_check
-
 @Client.on_callback_query(filters.regex(r"^fsub_check#"))
 async def fsub_check_callback(client: Client, query: CallbackQuery):
+    from helper.helper_func import handle_fsub_check
     await handle_fsub_check(client, query)

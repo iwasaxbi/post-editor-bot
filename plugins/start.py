@@ -246,6 +246,7 @@ async def start_command(client: Client, message: Message):
             buttons.append([InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings")])
 
         buttons.append([InlineKeyboardButton("ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1")])
+        buttons.append([InlineKeyboardButton("ʀᴇꜰᴇʀ & ᴇᴀʀɴ", callback_data="refer_menu")])
         buttons.append([InlineKeyboardButton("ᴀʙᴏᴜᴛ", callback_data="about")])
         buttons.append([InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="close")])
 

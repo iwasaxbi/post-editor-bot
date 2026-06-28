@@ -178,13 +178,17 @@ async def _build_comparison_text(client: Client) -> str:
     wait = await db.get_free_wait_seconds()
 
     return (
-        "<blockquote>✦ ꜰʀᴇᴇ ᴠs ᴘʀᴇᴍɪᴜᴍ</blockquote>\n\n"
-        f"ꜰɪʟᴇs ᴘᴇʀ ᴅᴀʏ      <b>{limit}</b>  →  <b>∞</b>\n"
-        f"ᴡᴀɪᴛ ᴛɪᴍᴇ         <b>{wait}s</b>  →  <b>0s</b>\n"
-        "ꜰᴏʀᴄᴇ-sᴜʙ          <b>ᴀʟʟ</b>  →  <b>1 ᴄʜᴀɴɴᴇʟ</b>\n"
-        "ꜰɪʟᴇ sɪᴢᴇ          <b>2ɢʙ</b>  →  <b>ᴜɴʟɪᴍɪᴛᴇᴅ</b>\n"
-        "ᴀᴅs               <b>ʏᴇs</b>  →  <b>ɴᴏɴᴇ</b>\n\n"
-        "✦ ɴᴏ ʟɪᴍɪᴛs. ɴᴏ ᴅᴇʟᴀʏs. ᴊᴜsᴛ ꜰɪʟᴇs.\n\n"
+        "✦ ꜰʀᴇᴇ ᴠs ᴘʀᴇᴍɪᴜᴍ\n\n"
+        "<code>"
+        f"             ꜰʀᴇᴇ      ᴘʀᴇᴍɪᴜᴍ\n"
+        f"ꜰɪʟᴇs/ᴅᴀʏ    {str(limit):<10}∞\n"
+        f"ᴡᴀɪᴛ         {str(wait)+'s':<10}0s\n"
+        "ꜰ-ꜱᴜʙ        ᴀʟʟ       1 ᴄʜᴀɴɴᴇʟ\n"
+        "sɪᴢᴇ         2ɢʙ       ᴜɴʟɪᴍɪᴛᴇᴅ\n"
+        "ᴀᴅs          ʏᴇs       ɴᴏɴᴇ"
+        "</code>\n\n"
+        "✦ ɴᴏ ᴄᴏᴜɴᴛᴅᴏᴡɴ. ɴᴏ ᴀᴅs. ɴᴏ ᴡᴀɪᴛɪɴɢ.\n"
+        "ᴊᴜsᴛ ᴛᴀᴘ ᴀɴᴅ ᴅᴏᴡɴʟᴏᴀᴅ — ᴀɴʏᴛɪᴍᴇ, ᴀɴʏ ꜰɪʟᴇ.\n\n"
         "ᴄʜᴏᴏsᴇ ʏᴏᴜʀ ᴘʟᴀɴ:"
     )
 

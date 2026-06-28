@@ -197,3 +197,128 @@ async def on_close_callback(client: Client, cq: CallbackQuery):
     except Exception:
         pass
     await cq.answer()
+
+# ════════════════════════════════════════════════
+# 💰 PLAN DETAILS + PAYMENT FLOW
+# ════════════════════════════════════════════════
+# Admin yahan se prices/duration/UPI details change kar sakta hai.
+
+PLAN_DETAILS = {
+    "bronze": {"emoji": "🥉", "name": "ʙʀᴏɴᴢᴇ", "price": 29, "days": 7},
+    "silver": {"emoji": "🥈", "name": "sɪʟᴠᴇʀ", "price": 79, "days": 30},
+    "gold": {"emoji": "🥇", "name": "ɢᴏʟᴅ", "price": 199, "days": 90},
+    "diamond": {"emoji": "💎", "name": "ᴅɪᴀᴍᴏɴᴅ", "price": 349, "days": 180},
+}
+
+# ⚠️ QR code ka Telegram file_id yahan daal do (text UPI ID nahi — number safe rahega)
+# File_id kaise milega: QR image bot ko bhejo, phir us photo ko reply karke /getid jaisa
+# command bana lo, ya neeche diye /setqr command se directly set kar do.
+QR_FILE_ID = ""  # Yahan apna QR photo ka file_id paste karo (ya /setqr se set karo)
+PAYMENT_CONTACTS = ["@ProYato", "@OnlyYuji"]  # screenshot kahan bhejna hai
+
+
+def _plan_detail_text(plan_key: str) -> str:
+    plan = PLAN_DETAILS[plan_key]
+    per_day = round(plan["price"] / plan["days"], 1)
+    return (
+        f"<blockquote>{plan['emoji']} {plan['name']} ᴘʟᴀɴ</blockquote>\n\n"
+        f"💰 ᴘʀɪᴄᴇ: <b>₹{plan['price']}</b>\n"
+        f"📅 ᴅᴜʀᴀᴛɪᴏɴ: <b>{plan['days']} ᴅɪɴ</b>\n"
+        f"📊 ʀᴏᴊ ᴋᴀ ᴋʜᴀʀᴄʜ: ~₹{per_day}/ᴅᴀʏ\n\n"
+        "✦ ᴜɴʟɪᴍɪᴛᴇᴅ ꜰɪʟᴇs\n"
+        "✦ 0 sᴇᴄ ᴡᴀɪᴛ\n"
+        "✦ ꜰᴏʀᴄᴇ-sᴜʙ sɪʀᴀ̅ 1 ᴄʜᴀɴɴᴇʟ\n"
+        "✦ ᴀᴅs-ꜰʀᴇᴇ\n\n"
+        "⬇️ ɪs ᴘʟᴀɴ ᴋᴏ ʟᴇɴᴇ ᴋᴇ ʟɪʏᴇ ɴɪᴄʜᴇ ᴅᴀʙᴀᴏ:"
+    )
+
+
+def _plan_detail_markup(plan_key: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("💳 ʙᴜʏ ɴᴏᴡ", callback_data=f"ph_buy_{plan_key}")],
+        [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ", callback_data="ph_plans")],
+    ])
+
+
+def _payment_caption(plan_key: str) -> str:
+    plan = PLAN_DETAILS[plan_key]
+    contacts = " ᴀᴜʀ ".join(PAYMENT_CONTACTS)
+    return (
+        f"<blockquote>{plan['emoji']} {plan['name']} ᴘʟᴀɴ — ₹{plan['price']}</blockquote>\n\n"
+        f"1️⃣ ɪs QR ᴋᴏ sᴄᴀɴ ᴋᴀʀᴏ ᴀᴜʀ ₹{plan['price']} ʙʜᴇᴊᴏ\n\n"
+        f"2️⃣ ᴘᴀʏᴍᴇɴᴛ sᴄʀᴇᴇɴsʜᴏᴛ ʏᴀʜᴀ ʙʜᴇᴊᴏ: {contacts}\n\n"
+        "3️⃣ ᴅᴏ ᴍɪɴᴜᴛ ᴍᴇ ᴘʟᴀɴ ᴀᴄᴛɪᴠᴀᴛᴇ ʜᴏ ᴊᴀᴀʏᴇɢᴀ ✅"
+    )
+
+
+def _payment_markup() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("⬅️ ʙᴀᴄᴋ", callback_data="ph_plans")],
+        [InlineKeyboardButton("❌ ᴄʟᴏsᴇ", callback_data="ph_close")],
+    ])
+
+
+@Client.on_callback_query(filters.regex(r"^ph_plan_(bronze|silver|gold|diamond)$"))
+async def on_plan_detail(client: Client, cq: CallbackQuery):
+    plan_key = cq.data.split("_")[-1]
+    text = _plan_detail_text(plan_key)
+    markup = _plan_detail_markup(plan_key)
+    try:
+        await cq.message.edit_text(text, reply_markup=markup)
+    except Exception:
+        await client.send_message(cq.from_user.id, text, reply_markup=markup)
+    await cq.answer()
+
+
+@Client.on_callback_query(filters.regex(r"^ph_buy_(bronze|silver|gold|diamond)$"))
+async def on_buy_plan(client: Client, cq: CallbackQuery):
+    plan_key = cq.data.split("_")[-1]
+
+    # ✅ DB se QR file_id fetch karo (settings se /setqr command ke zariye set hota hai)
+    db = client.mongodb
+    qr_file_id = await db.get_bot_setting("payment_qr_file_id", default=QR_FILE_ID)
+
+    caption = _payment_caption(plan_key)
+    markup = _payment_markup()
+
+    if not qr_file_id:
+        # QR abhi set nahi hua — admin ko bata do, user ko bhi fallback message
+        await cq.answer("⚠️ QR abhi set nahi hua, admin se contact karo!", show_alert=True)
+        return
+
+    try:
+        # Purana text-message delete karke naya photo bhejo (caption me hi sab info hai)
+        await cq.message.delete()
+    except Exception:
+        pass
+
+    try:
+        await client.send_photo(
+            chat_id=cq.from_user.id,
+            photo=qr_file_id,
+            caption=caption,
+            reply_markup=markup,
+        )
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(f"[premium_hooks] QR send failed: {e}")
+        await client.send_message(cq.from_user.id, caption, reply_markup=markup)
+
+    await cq.answer()
+
+
+@Client.on_message(filters.private & filters.command("setqr") & filters.reply)
+async def set_payment_qr(client: Client, message: Message):
+    """
+    Admin QR image ko reply karke /setqr bheje — uska file_id DB me save ho jata hai.
+    Sirf admins use kar sakte hain.
+    """
+    if message.from_user.id not in client.admins:
+        return
+
+    replied = message.reply_to_message
+    if not replied or not replied.photo:
+        return await message.reply("⚠️ QR ᴄᴏᴅᴇ ᴋɪ ᴘʜᴏᴛᴏ ᴋᴏ ʀᴇᴘʟʏ ᴋᴀʀᴋᴇ /setqr ʙʜᴇᴊᴏ!")
+
+    file_id = replied.photo.file_id
+    await client.mongodb.update_bot_setting("payment_qr_file_id", file_id)
+    await message.reply("✅ ᴘᴀʏᴍᴇɴᴛ QR sᴜᴄᴄᴇssꜰᴜʟʟʏ sᴇᴛ ʜᴏ ɢᴀʏᴀ!")

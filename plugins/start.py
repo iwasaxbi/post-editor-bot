@@ -3,6 +3,7 @@ from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 import humanize
 import random
+from plugins.premium_hooks import check_and_track_usage, show_wait_timer, send_limit_nudge
 from config import MSG_EFFECT, OWNER_ID
 from plugins.shortner import get_short
 from helper.helper_func import get_messages, force_sub, decode, batch_auto_del_notification
@@ -178,6 +179,13 @@ async def start_command(client: Client, message: Message):
             return await temp_msg.edit("Couldn't find the files in the database.")
         await temp_msg.delete()
 
+        allowed, info = await check_and_track_usage(client, user_id)
+        if not allowed:
+            await send_limit_nudge(client, message.from_user.id, info["used"], info["limit"])
+            return
+        if info and not info.get("is_premium", True):
+            await show_wait_timer(client, message.from_user.id, info["wait_seconds"], info["used"], info["limit"])
+        
         yugen_msgs = []
         for msg in messages:
             caption_template = await client.mongodb.get_message_setting("CAPTION", default="")

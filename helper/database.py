@@ -1009,3 +1009,66 @@ class MongoDB:
             "_id": {"$regex": "^recent_batch_"},
             "created_at": {"$lt": cutoff}
         })
+
+    # ════════════════════════════════════════════════
+    # ✅ REFER & EARN SYSTEM
+    # ════════════════════════════════════════════════
+
+    async def get_refer_data(self, user_id: int) -> dict:
+        """User ka referral data lao — credits, count, referred_by."""
+        data = await self.settings_data.find_one({"_id": f"refer_{user_id}"})
+        if not data:
+            return {"credits": 0, "referral_count": 0, "referred_by": None}
+        return {
+            "credits": data.get("credits", 0),
+            "referral_count": data.get("referral_count", 0),
+            "referred_by": data.get("referred_by", None)
+        }
+
+    async def add_referral(self, referrer_id: int, new_user_id: int, credits: int = 20) -> bool:
+        """
+        Naya user referrer ke through aaya — referrer ko credits do.
+        Returns: True if credited, False if already referred / self-refer
+        """
+        if referrer_id == new_user_id:
+            return False
+        new_user_data = await self.settings_data.find_one({"_id": f"refer_{new_user_id}"})
+        if new_user_data and new_user_data.get("referred_by"):
+            return False
+        # New user ka referred_by set karo
+        await self.settings_data.update_one(
+            {"_id": f"refer_{new_user_id}"},
+            {"$set": {"referred_by": referrer_id}},
+            upsert=True
+        )
+        # Referrer ko credits do
+        referrer_data = await self.get_refer_data(referrer_id)
+        await self.settings_data.update_one(
+            {"_id": f"refer_{referrer_id}"},
+            {"$set": {
+                "credits": referrer_data["credits"] + credits,
+                "referral_count": referrer_data["referral_count"] + 1
+            }},
+            upsert=True
+        )
+        return True
+
+    async def get_refer_credits(self, user_id: int) -> int:
+        """User ke abhi kitne credits hain."""
+        data = await self.get_refer_data(user_id)
+        return data["credits"]
+
+    async def use_refer_credit(self, user_id: int) -> bool:
+        """
+        Ek credit use karo (file deliver hone par).
+        Returns: True if credit tha aur use ho gaya, False if credits 0 hain
+        """
+        data = await self.get_refer_data(user_id)
+        if data["credits"] <= 0:
+            return False
+        await self.settings_data.update_one(
+            {"_id": f"refer_{user_id}"},
+            {"$set": {"credits": data["credits"] - 1}},
+            upsert=True
+        )
+        return True    

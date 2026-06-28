@@ -267,6 +267,7 @@ async def home(client: Client, query: CallbackQuery):
     if user_id in client.admins:
         buttons.append([InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings")])
     buttons.append([InlineKeyboardButton("ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1")])
+    buttons.append([InlineKeyboardButton("ʀᴇꜰᴇʀ & ᴇᴀʀɴ", callback_data="refer_menu")])
     buttons.append([InlineKeyboardButton("ᴀʙᴏᴜᴛ", callback_data="about")])
     buttons.append([InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="close")])
 
@@ -395,3 +396,43 @@ async def unban(client: Client, message: Message):
         return await message.reply(f"**Error:** `{e}`")
 
 #===============================================================#
+
+
+#===============================================================#
+
+@Client.on_callback_query(filters.regex('^refer_menu$'))
+async def refer_menu(client: Client, query: CallbackQuery):
+    user_id = query.from_user.id
+    db = client.mongodb
+
+    data = await db.get_refer_data(user_id)
+    credits = data["credits"]
+    referral_count = data["referral_count"]
+
+    bot_username = client.username
+    refer_link = f"https://t.me/{bot_username}?start=ref_{user_id}"
+
+    text = (
+        "<blockquote>✦ ʀᴇꜰᴇʀ & ᴇᴀʀɴ</blockquote>\n\n"
+        f"ʏᴏᴜʀ ʟɪɴᴋ:\n<code>{refer_link}</code>\n\n"
+        "<code>"
+        "ʀᴇꜰᴇʀʀᴀʟs     ᴄʀᴇᴅɪᴛs\n"
+        f"{str(referral_count):<15}{credits}"
+        "</code>\n\n"
+        "✦ 1 ʀᴇꜰᴇʀʀᴀʟ = 20 ᴄʀᴇᴅɪᴛs\n"
+        "✦ 1 ᴄʀᴇᴅɪᴛ = 1 ᴇxᴛʀᴀ ꜰɪʟᴇ"
+    )
+
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton(
+            "sʜᴀʀᴇ",
+            url=f"https://t.me/share/url?url={refer_link}"
+        )],
+        [InlineKeyboardButton("ʜᴏᴍᴇ", callback_data="home")]
+    ])
+
+    try:
+        await query.message.edit_text(text, reply_markup=markup)
+    except Exception:
+        await client.send_message(user_id, text, reply_markup=markup)
+    await query.answer()

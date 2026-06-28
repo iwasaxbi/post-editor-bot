@@ -560,4 +560,40 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
                 await notification_msg.edit_text(text=deleted_text, disable_web_page_preview=True)
     except Exception as e:
         print(f"Error updating notification message: {e}")
+
+        #===============================================================#
+
+async def handle_fsub_check(client: Client, query):
+    """ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ button callback handler"""
+    user_id = query.from_user.id
+    data = query.data.split("#")
+    payload = data[1] if len(data) > 1 else ""
+
+    await query.answer("ᴄʜᴇᴄᴋɪɴɢ...", show_alert=False)
+
+    statuses = await check_subscription(client, user_id)
+
+    if is_user_subscribed(statuses):
+        try:
+            await query.message.delete()
+        except Exception:
+            pass
+        if payload and payload != "check":
+            from helper.helper_func import decode
+            try:
+                fake_msg_text = f"/start {payload}"
+                from pyrogram.types import Message
+                await client.send_message(user_id, f"/start {payload}")
+            except Exception:
+                pass
+        else:
+            await client.send_message(
+                user_id,
+                "✦ ᴠᴇʀɪꜰɪᴇᴅ — ʏᴏᴜ'ʀᴇ ɢᴏᴏᴅ ᴛᴏ ɢᴏ"
+            )
+    else:
+        await query.answer(
+            "✦ sᴛɪʟʟ ɴᴏᴛ ᴊᴏɪɴᴇᴅ — ᴘʟᴇᴀsᴇ ᴊᴏɪɴ ᴀʟʟ ᴄʜᴀɴɴᴇʟs",
+            show_alert=True
+        )
                   

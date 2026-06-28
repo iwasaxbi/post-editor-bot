@@ -686,6 +686,29 @@ class MongoDB:
             upsert=True
         )
 
+    # ✅ LAST-SHOWN PHOTO TRACKER (no-immediate-repeat ke liye)
+    # Goal: random photo pool se photo pick karte waqt, pichli baar
+    # jo photo dikhayi thi wahi dobara back-to-back na aaye — taaki
+    # bot restart hone par bhi (jo frequently hota hai dev ke time)
+    # ye "yaad" persist rahe, RAM ki tarah reset na ho.
+    # Key format: "LAST_SHOWN_PHOTO_<TYPE>" — sirf ek chota string store
+    # hota hai (current file_id), MongoDB load pe zero meaningful impact.
+
+    async def get_last_shown_photo(self, photo_type: str) -> str:
+        """Pichli baar is type ke liye jo photo dikhayi thi, wo file_id/url lao."""
+        key = f"LAST_SHOWN_PHOTO_{photo_type.upper()}"
+        data = await self.settings_data.find_one({"_id": key})
+        return data.get("file_id", "") if data else ""
+
+    async def set_last_shown_photo(self, photo_type: str, file_id: str):
+        """Is type ke liye abhi jo photo dikhayi gayi, usko 'last shown' mark karo."""
+        key = f"LAST_SHOWN_PHOTO_{photo_type.upper()}"
+        await self.settings_data.update_one(
+            {"_id": key},
+            {"$set": {"file_id": file_id}},
+            upsert=True
+        )
+
     # ════════════════════════════════════════════════
     # ✅ PREMIUM HOOK SYSTEM — DAILY USAGE TRACKING
     # ════════════════════════════════════════════════

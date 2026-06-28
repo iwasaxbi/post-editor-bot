@@ -47,7 +47,28 @@ async def start_command(client: Client, message: Message):
     if is_banned:
         return await message.reply("**You have been banned from using this bot!**")
 
+    # ✅ Referral detection
     text = message.text
+    if len(text) > 7 and text.split(" ", 1)[1].startswith("ref_"):
+        try:
+            referrer_id = int(text.split("ref_")[1])
+            if referrer_id != user_id and not present:
+                credited = await client.mongodb.add_referral(referrer_id, user_id)
+                if credited:
+                    try:
+                        await client.send_message(
+                            chat_id=referrer_id,
+                            text=(
+                                "<blockquote>✦ ʀᴇꜰᴇʀʀᴀʟ ʙᴏɴᴜs</blockquote>\n\n"
+                                "ꜱᴏᴍᴇᴏɴᴇ ᴊᴏɪɴᴇᴅ ᴜsɪɴɢ ʏᴏᴜʀ ʟɪɴᴋ\n"
+                                "✦ +20 ᴄʀᴇᴅɪᴛs ᴀᴅᴅᴇᴅ"
+                            )
+                        )
+                    except Exception:
+                        pass
+        except (ValueError, IndexError):
+            pass
+
     if len(text) > 7:
         try:
             original_payload = text.split(" ", 1)[1]

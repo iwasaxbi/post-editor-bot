@@ -76,9 +76,6 @@ async def check_and_track_usage(client: Client, user_id: int):
 # ════════════════════════════════════════════════
 # 🎲 WAIT_TIMER RANDOM PHOTO HELPER
 # ════════════════════════════════════════════════
-# show_wait_timer aur send_limit_nudge dono isi pool se photo lete hain.
-# Pool admin panel se manage hota hai (settings.py me "WAIT_TIMER" type
-# add karna hoga rp_manage_/random_photos_menu regex me).
 
 async def _get_wait_timer_photo(client: Client) -> str | None:
     """
@@ -98,10 +95,9 @@ async def show_wait_timer(client: Client, chat_id: int, wait_seconds: int, used:
     """
     Free user ko file milne se pehle countdown dikhata hai.
     Minimal, Kafka-bot-style small-caps text — no progress bar, no clutter.
-    Ab ek random anime image (WAIT_TIMER pool se) ke saath bhejta hai,
-    jaise Kafka/Meww bots karte hain. Pool empty ho to plain text fallback.
-    used/limit params signature compatibility ke liye rakhe hain (call sites
-    nahi todna), lekin display me ab use nahi hote.
+    Ab ek random anime image (WAIT_TIMER pool se) ke saath bhejta hai.
+    Pool empty ho to plain text fallback.
+    used/limit params signature compatibility ke liye rakhe hain.
     """
     if wait_seconds <= 0:
         return
@@ -118,7 +114,6 @@ async def show_wait_timer(client: Client, chat_id: int, wait_seconds: int, used:
         try:
             msg = await client.send_photo(chat_id=chat_id, photo=photo, caption=_timer_text(wait_seconds))
         except Exception:
-            # Photo bhejna fail hua (invalid file_id/url) — text fallback
             photo = None
             msg = await client.send_message(chat_id=chat_id, text=_timer_text(wait_seconds))
     else:
@@ -142,7 +137,7 @@ async def show_wait_timer(client: Client, chat_id: int, wait_seconds: int, used:
 
 
 # ════════════════════════════════════════════════
-# 🔥 SMART NUDGE — limit hit hone par (HIGH-CONVERTING MOMENT)
+# 🔥 SMART NUDGE — limit hit hone par
 # ════════════════════════════════════════════════
 
 async def send_limit_nudge(client: Client, chat_id: int, used: int, limit: int):
@@ -150,8 +145,6 @@ async def send_limit_nudge(client: Client, chat_id: int, used: int, limit: int):
     Jab free user ka daily limit khatam ho jaye, ye message bhejo.
     File deliver MAT karna is case me.
     """
-    # NOTE: used/limit ab display me direct use nahi hote (minimal style),
-    # params signature compatibility ke liye rakhe hain.
     text = (
         "<blockquote>✦ ʏᴏᴜ'ᴠᴇ ᴜɴʟᴏᴄᴋᴇᴅ ᴀʟʟ ꜰʀᴇᴇ ꜰɪʟᴇs ꜰᴏʀ ᴛᴏᴅᴀʏ\n"
         "ᴄᴏᴍᴇ ʙᴀᴄᴋ ᴛᴏᴍᴏʀʀᴏᴡ ꜰᴏʀ ᴍᴏʀᴇ</blockquote>\n\n"
@@ -170,7 +163,7 @@ async def send_limit_nudge(client: Client, chat_id: int, used: int, limit: int):
             await client.send_photo(chat_id=chat_id, photo=photo, caption=text, reply_markup=markup)
             return
         except Exception:
-            pass  # Photo fail hua to text fallback neeche chalega
+            pass
 
     await client.send_message(chat_id=chat_id, text=text, reply_markup=markup)
 
@@ -178,11 +171,6 @@ async def send_limit_nudge(client: Client, chat_id: int, used: int, limit: int):
 # ════════════════════════════════════════════════
 # 📊 COMPARISON TABLE — /plans command
 # ════════════════════════════════════════════════
-# ✅ REDESIGNED (Kafka-minimal style, same as show_wait_timer/send_limit_nudge):
-#    - Emoji-heavy table hata ke clean blockquote + minimal ✦ lines
-#    - "X users premium le chuke hain" (jo 0 dikha raha tha, ulta FOMO
-#      create kar raha tha) HATA diya — fixed exciting line use hoti hai
-#      jo hamesha same rahegi, kisi DB count par depend nahi karti
 
 async def _build_comparison_text(client: Client) -> str:
     db = client.mongodb
@@ -201,29 +189,63 @@ async def _build_comparison_text(client: Client) -> str:
     )
 
 
-def _plans_markup() -> InlineKeyboardMarkup:
+def _plans_markup_p1() -> InlineKeyboardMarkup:
+    """Page 1: Bronze + Silver"""
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("ʙʀᴏɴᴢᴇ", callback_data="ph_plan_bronze"),
-         InlineKeyboardButton("sɪʟᴠᴇʀ", callback_data="ph_plan_silver")],
-        [InlineKeyboardButton("ɢᴏʟᴅ", callback_data="ph_plan_gold"),
-         InlineKeyboardButton("ᴅɪᴀᴍᴏɴᴅ", callback_data="ph_plan_diamond")],
-        [InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="ph_close")],
+        [InlineKeyboardButton("ʙʀᴏɴᴢᴇ", callback_data="ph_plan_bronze")],
+        [InlineKeyboardButton("sɪʟᴠᴇʀ", callback_data="ph_plan_silver")],
+        [
+            InlineKeyboardButton("ʜᴏᴍᴇ", callback_data="home"),
+            InlineKeyboardButton("ɴᴇxᴛ →", callback_data="ph_plans_p2"),
+        ],
+    ])
+
+
+def _plans_markup_p2() -> InlineKeyboardMarkup:
+    """Page 2: Gold + Diamond"""
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("ɢᴏʟᴅ", callback_data="ph_plan_gold")],
+        [InlineKeyboardButton("ᴅɪᴀᴍᴏɴᴅ", callback_data="ph_plan_diamond")],
+        [
+            InlineKeyboardButton("← ʙᴀᴄᴋ", callback_data="ph_plans_p1"),
+            InlineKeyboardButton("ʜᴏᴍᴇ", callback_data="home"),
+        ],
     ])
 
 
 @Client.on_message(filters.private & filters.command("plans"))
 async def plans_command(client: Client, message: Message):
     text = await _build_comparison_text(client)
-    await message.reply_text(text, reply_markup=_plans_markup(), quote=True)
+    await message.reply_text(text, reply_markup=_plans_markup_p1(), quote=True)
 
 
 @Client.on_callback_query(filters.regex(r"^ph_plans$"))
 async def on_plans_callback(client: Client, cq: CallbackQuery):
     text = await _build_comparison_text(client)
     try:
-        await cq.message.edit_text(text, reply_markup=_plans_markup())
+        await cq.message.edit_text(text, reply_markup=_plans_markup_p1())
     except Exception:
-        await client.send_message(cq.from_user.id, text, reply_markup=_plans_markup())
+        await client.send_message(cq.from_user.id, text, reply_markup=_plans_markup_p1())
+    await cq.answer()
+
+
+@Client.on_callback_query(filters.regex(r"^ph_plans_p1$"))
+async def on_plans_p1(client: Client, cq: CallbackQuery):
+    text = await _build_comparison_text(client)
+    try:
+        await cq.message.edit_text(text, reply_markup=_plans_markup_p1())
+    except Exception:
+        await client.send_message(cq.from_user.id, text, reply_markup=_plans_markup_p1())
+    await cq.answer()
+
+
+@Client.on_callback_query(filters.regex(r"^ph_plans_p2$"))
+async def on_plans_p2(client: Client, cq: CallbackQuery):
+    text = await _build_comparison_text(client)
+    try:
+        await cq.message.edit_text(text, reply_markup=_plans_markup_p2())
+    except Exception:
+        await client.send_message(cq.from_user.id, text, reply_markup=_plans_markup_p2())
     await cq.answer()
 
 
@@ -235,23 +257,20 @@ async def on_close_callback(client: Client, cq: CallbackQuery):
         pass
     await cq.answer()
 
+
 # ════════════════════════════════════════════════
 # 💰 PLAN DETAILS + PAYMENT FLOW
 # ════════════════════════════════════════════════
-# Admin yahan se prices/duration/UPI details change kar sakta hai.
 
 PLAN_DETAILS = {
     "bronze": {"name": "ʙʀᴏɴᴢᴇ", "price": 29, "days": 7},
     "silver": {"name": "sɪʟᴠᴇʀ", "price": 79, "days": 30},
-    "gold": {"name": "ɢᴏʟᴅ", "price": 199, "days": 90},
-    "diamond": {"name": "ᴅɪᴀᴍᴏɴᴅ", "price": 349, "days": 180},
+    "gold":   {"name": "ɢᴏʟᴅ",   "price": 199, "days": 90},
+    "diamond":{"name": "ᴅɪᴀᴍᴏɴᴅ","price": 349, "days": 180},
 }
 
-# ⚠️ QR code ka Telegram file_id yahan daal do (text UPI ID nahi — number safe rahega)
-# File_id kaise milega: QR image bot ko bhejo, phir us photo ko reply karke /getid jaisa
-# command bana lo, ya neeche diye /setqr command se directly set kar do.
-QR_FILE_ID = ""  # Yahan apna QR photo ka file_id paste karo (ya /setqr se set karo)
-PAYMENT_CONTACTS = ["@ProYato", "@OnlyYuji"]  # screenshot kahan bhejna hai
+QR_FILE_ID = ""  # /setqr command se set karo
+PAYMENT_CONTACTS = ["@ProYato", "@OnlyYuji"]
 
 
 def _plan_detail_text(plan_key: str) -> str:
@@ -311,7 +330,6 @@ async def on_plan_detail(client: Client, cq: CallbackQuery):
 async def on_buy_plan(client: Client, cq: CallbackQuery):
     plan_key = cq.data.split("_")[-1]
 
-    # ✅ DB se QR file_id fetch karo (settings se /setqr command ke zariye set hota hai)
     db = client.mongodb
     qr_file_id = await db.get_bot_setting("payment_qr_file_id", default=QR_FILE_ID)
 
@@ -319,12 +337,10 @@ async def on_buy_plan(client: Client, cq: CallbackQuery):
     markup = _payment_markup()
 
     if not qr_file_id:
-        # QR abhi set nahi hua — admin ko bata do, user ko bhi fallback message
         await cq.answer("⚠️ QR abhi set nahi hua, admin se contact karo!", show_alert=True)
         return
 
     try:
-        # Purana text-message delete karke naya photo bhejo (caption me hi sab info hai)
         await cq.message.delete()
     except Exception:
         pass

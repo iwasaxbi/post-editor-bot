@@ -262,15 +262,16 @@ async def start_command(client: Client, message: Message):
     # Normal start message
     else:
         # Admin ke liye settings button upar, baaki buttons neeche
-        buttons = []
+       buttons = []
         if user_id in client.admins:
             buttons.append([InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings")])
+            buttons.append([InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")])
 
         buttons.append([InlineKeyboardButton("ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1")])
         buttons.append([InlineKeyboardButton("ʀᴇꜰᴇʀ & ᴇᴀʀɴ", callback_data="refer_menu")])
         buttons.append([InlineKeyboardButton("ᴀʙᴏᴜᴛ", callback_data="about")])
         buttons.append([InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="close")])
-
+        
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
         start_text = await client.mongodb.get_message_setting("START", default="Welcome, {mention}")
 

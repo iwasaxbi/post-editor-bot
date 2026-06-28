@@ -1,0 +1,199 @@
+"""
+═══════════════════════════════════════════════════════════
+✅ PREMIUM HOOK SYSTEM — plugins/premium_hooks.py
+═══════════════════════════════════════════════════════════
+Ye file standalone hai. Iska core function `check_and_track_usage()`
+hai — jahan bhi file user ko deliver hoti hai (start.py me), wahan
+ye function call karna hai file dene SE PEHLE.
+
+Flow:
+  User file maangta hai
+        ↓
+  check_and_track_usage(client, user_id) call karo
+        ↓
+  Premium hai? → (True, None) → seedha file do, wait mat karo
+        ↓ NO
+  Aaj ka limit khatam ho gaya? → (False, nudge_data) → file MAT do,
+                                   nudge message bhej do
+        ↓ NO (limit baaki hai)
+  (True, wait_seconds) → wait_seconds dikhao phir file do
+"""
+
+from pyrogram import Client, filters
+from pyrogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+import asyncio
+
+
+# ════════════════════════════════════════════════
+# 🎯 CORE FUNCTION — Integration ke liye ye use hoga
+# ════════════════════════════════════════════════
+
+async def check_and_track_usage(client: Client, user_id: int):
+    """
+    File deliver karne SE PEHLE ye call karo.
+
+    Returns: (allowed: bool, extra: dict | int | None)
+      - Premium user        → (True, {"is_premium": True})
+      - Free, limit baaki   → (True, {"is_premium": False, "wait_seconds": int, "used": int, "limit": int})
+      - Free, limit khatam  → (False, {"used": int, "limit": int})
+
+    NOTE: Ye function sirf CHECK karta hai aur count badhata hai.
+    Actual "wait karo" ya "nudge bhejo" UI is function ke baad
+    tumhe khud handle karna hoga (neeche helper functions diye hain).
+    """
+    db = client.mongodb
+
+    if await db.is_pro(user_id):
+        return True, {"is_premium": True}
+
+    limit = await db.get_daily_limit()
+    used_before = await db.get_daily_usage(user_id)
+
+    if used_before >= limit:
+        return False, {"used": used_before, "limit": limit}
+
+    new_count = await db.increment_daily_usage(user_id)
+    wait_seconds = await db.get_free_wait_seconds()
+
+    return True, {
+        "is_premium": False,
+        "wait_seconds": wait_seconds,
+        "used": new_count,
+        "limit": limit,
+    }
+
+
+# ════════════════════════════════════════════════
+# ⏳ FREE USER WAIT TIMER (countdown message)
+# ════════════════════════════════════════════════
+
+async def show_wait_timer(client: Client, chat_id: int, wait_seconds: int, used: int, limit: int):
+    """
+    Free user ko file milne se pehle countdown dikhata hai.
+    Premium ka subtle reminder bhi saath me hota hai.
+    """
+    if wait_seconds <= 0:
+        return
+
+    bar_filled = "█" * used
+    bar_empty = "░" * max(0, limit - used)
+
+    msg = await client.send_message(
+        chat_id=chat_id,
+        text=(
+            f"<blockquote>⏱️ ᴛᴀɪᴍᴇʀ: {wait_seconds}s</blockquote>\n\n"
+            f"📊 ᴀᴀᴊ ᴋᴀ ᴜsᴀɢᴇ: <code>{used}/{limit}</code>\n"
+            f"[{bar_filled}{bar_empty}]\n\n"
+            f"💎 <i>ᴘʀᴇᴍɪᴜᴍ ᴍᴇ ʏᴇ ᴡᴀɪᴛ 0 sᴇᴄ ʜᴏ ᴊᴀᴀᴛᴀ ʜᴀɪ ⚡</i>"
+        )
+    )
+
+    for remaining in range(wait_seconds - 1, -1, -1):
+        await asyncio.sleep(1)
+        if remaining > 0:
+            try:
+                await msg.edit_text(
+                    f"<blockquote>⏱️ ᴛᴀɪᴍᴇʀ: {remaining}s</blockquote>\n\n"
+                    f"📊 ᴀᴀᴊ ᴋᴀ ᴜsᴀɢᴇ: <code>{used}/{limit}</code>\n"
+                    f"[{bar_filled}{bar_empty}]\n\n"
+                    f"💎 <i>ᴘʀᴇᴍɪᴜᴍ ᴍᴇ ʏᴇ ᴡᴀɪᴛ 0 sᴇᴄ ʜᴏ ᴊᴀᴀᴛᴀ ʜᴀɪ ⚡</i>"
+                )
+            except Exception:
+                pass
+
+    try:
+        await msg.delete()
+    except Exception:
+        pass
+
+
+# ════════════════════════════════════════════════
+# 🔥 SMART NUDGE — limit hit hone par (HIGH-CONVERTING MOMENT)
+# ════════════════════════════════════════════════
+
+async def send_limit_nudge(client: Client, chat_id: int, used: int, limit: int):
+    """
+    Jab free user ka daily limit khatam ho jaye, ye message bhejo.
+    File deliver MAT karna is case me.
+    """
+    db = client.mongodb
+    premium_count = await db.get_total_premium_count()
+
+    bar_filled = "█" * limit
+    text = (
+        "<blockquote>🚫 ᴀᴀᴊ ᴋᴀ ꜰʀᴇᴇ ʟɪᴍɪᴛ ᴋʜᴀᴛᴀᴍ!</blockquote>\n\n"
+        f"📊 ᴜsᴀɢᴇ: <code>{used}/{limit}</code>\n"
+        f"[{bar_filled}] 💯\n\n"
+        "⏳ ᴋᴀʟ ᴘʜɪʀ sᴇ <b>10 ꜰɪʟᴇs ꜰʀᴇᴇ</b> ᴍɪʟᴇɴɢɪ\n"
+        "ʏᴀ...\n\n"
+        "💎 <b>ᴘʀᴇᴍɪᴜᴍ ʟᴏ, ᴀʙʜɪ ᴄᴏɴᴛɪɴᴜᴇ ᴋᴀʀᴏ!</b>\n"
+        "✦ ᴜɴʟɪᴍɪᴛᴇᴅ ꜰɪʟᴇs\n"
+        "✦ 0 sᴇᴄ ᴡᴀɪᴛ\n"
+        "✦ sɪʀᴀ̅ ɪᴍᴇᴅɪᴀᴛᴇ ᴅᴏᴡɴʟᴏᴀᴅ\n\n"
+        f"🎉 <i>{premium_count} ᴜsᴇʀs ᴀʟʀᴇᴀᴅʏ ᴘʀᴇᴍɪᴜᴍ ʟᴇ ᴄʜᴜᴋᴇ ʜᴀɪɴ!</i>"
+    )
+
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔓 ᴘʀᴇᴍɪᴜᴍ ʟᴏ", callback_data="ph_plans")],
+        [InlineKeyboardButton("⏳ ᴋᴀʟ ᴘʜɪʀ ᴀᴀᴜɴɢᴀ", callback_data="ph_close")],
+    ])
+
+    await client.send_message(chat_id=chat_id, text=text, reply_markup=markup)
+
+
+# ════════════════════════════════════════════════
+# 📊 COMPARISON TABLE — /plans command
+# ════════════════════════════════════════════════
+
+async def _build_comparison_text(client: Client) -> str:
+    db = client.mongodb
+    limit = await db.get_daily_limit()
+    wait = await db.get_free_wait_seconds()
+    premium_count = await db.get_total_premium_count()
+
+    return (
+        "<blockquote>💎 ꜰʀᴇᴇ ᴠs ᴘʀᴇᴍɪᴜᴍ</blockquote>\n\n"
+        "<b>            🆓 ꜰʀᴇᴇ      💎 ᴘʀᴇᴍɪᴜᴍ</b>\n"
+        f"ꜰɪʟᴇs/ᴅᴀʏ     {limit}        ♾️\n"
+        f"ᴡᴀɪᴛ ᴛɪᴍᴇ     {wait}s        0s ⚡\n"
+        "ꜰᴏʀᴄᴇ-sᴜʙ     ᴀʟʟ        1 ᴄʜᴀɴɴᴇʟ\n"
+        "ꜰɪʟᴇ sɪᴢᴇ     2ɢʙ        ᴜɴʟɪᴍɪᴛᴇᴅ\n"
+        "ᴀᴅs          ʜᴀᴀɴ       ɴᴀʜɪ ✓\n\n"
+        f"🎉 <i>{premium_count} ᴜsᴇʀs ᴀʟʀᴇᴀᴅʏ ᴘʀᴇᴍɪᴜᴍ ʟᴇ ᴄʜᴜᴋᴇ ʜᴀɪɴ!</i>\n\n"
+        "⬇️ ᴀᴘɴᴀ ᴘʟᴀɴ ᴄʜᴜɴᴏ:"
+    )
+
+
+def _plans_markup() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🥉 ʙʀᴏɴᴢᴇ", callback_data="ph_plan_bronze"),
+         InlineKeyboardButton("🥈 sɪʟᴠᴇʀ", callback_data="ph_plan_silver")],
+        [InlineKeyboardButton("🥇 ɢᴏʟᴅ", callback_data="ph_plan_gold"),
+         InlineKeyboardButton("💍 ᴅɪᴀᴍᴏɴᴅ", callback_data="ph_plan_diamond")],
+        [InlineKeyboardButton("❌ ᴄʟᴏsᴇ", callback_data="ph_close")],
+    ])
+
+
+@Client.on_message(filters.private & filters.command("plans"))
+async def plans_command(client: Client, message: Message):
+    text = await _build_comparison_text(client)
+    await message.reply_text(text, reply_markup=_plans_markup(), quote=True)
+
+
+@Client.on_callback_query(filters.regex(r"^ph_plans$"))
+async def on_plans_callback(client: Client, cq: CallbackQuery):
+    text = await _build_comparison_text(client)
+    try:
+        await cq.message.edit_text(text, reply_markup=_plans_markup())
+    except Exception:
+        await client.send_message(cq.from_user.id, text, reply_markup=_plans_markup())
+    await cq.answer()
+
+
+@Client.on_callback_query(filters.regex(r"^ph_close$"))
+async def on_close_callback(client: Client, cq: CallbackQuery):
+    try:
+        await cq.message.delete()
+    except Exception:
+        pass
+    await cq.answer()

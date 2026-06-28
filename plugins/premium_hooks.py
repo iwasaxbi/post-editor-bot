@@ -274,7 +274,7 @@ PLAN_DETAILS = {
 }
 
 QR_FILE_ID = ""  # /setqr command se set karo
-PAYMENT_CONTACTS = ["@ProYato", "@OnlyYuji"]
+PAYMENT_CONTACTS = ["@AXBIERA"]
 
 
 def _plan_detail_text(plan_key: str) -> str:

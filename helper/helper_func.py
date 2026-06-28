@@ -19,9 +19,9 @@ async def encode(string):
 #===============================================================#
 
 async def decode(base64_string):
-    base64_string = base64_string.strip("=") # links generated before this commit will be having = sign, hence striping them to handle padding errors.
+    base64_string = base64_string.strip("=")
     base64_bytes = (base64_string + "=" * (-len(base64_string) % 4)).encode("ascii")
-    string_bytes = base64.urlsafe_b64decode(base64_bytes) 
+    string_bytes = base64.urlsafe_b64decode(base64_bytes)
     string = string_bytes.decode("ascii")
     return string
 
@@ -33,7 +33,6 @@ async def get_messages(client, message_ids):
     while total_messages != len(message_ids):
         temb_ids = message_ids[total_messages:total_messages+200]
         try:
-            # Use new multi-DB channel function
             msgs = await get_messages_from_db_channels(client, temb_ids)
         except FloodWait as e:
             await asyncio.sleep(e.x)
@@ -47,12 +46,9 @@ async def get_messages(client, message_ids):
 #===============================================================#
 
 async def get_message_id(client, message):
-    """Get message ID and source channel ID from forwarded message or link"""
     if message.forward_from_chat:
-        # Check if forwarded from primary DB channel
         if message.forward_from_chat.id == client.db:
             return message.forward_from_message_id, client.db
-        # Check against multiple DB channels
         db_channels = getattr(client, 'db_channels', {})
         for channel_id_str in db_channels.keys():
             if message.forward_from_chat.id == int(channel_id_str):
@@ -62,25 +58,21 @@ async def get_message_id(client, message):
         return 0, 0
     elif message.text:
         pattern = r"https://t.me/(?:c/)?(.*)/(\d+)"
-        matches = re.match(pattern,message.text)
+        matches = re.match(pattern, message.text)
         if not matches:
             return 0, 0
         channel_id = matches.group(1)
         msg_id = int(matches.group(2))
         if channel_id.isdigit():
-            # Check primary DB channel
             if f"-100{channel_id}" == str(client.db):
                 return msg_id, client.db
-            # Check against multiple DB channels
             db_channels = getattr(client, 'db_channels', {})
             for channel_id_str in db_channels.keys():
                 if f"-100{channel_id}" == channel_id_str:
                     return msg_id, int(channel_id_str)
         else:
-            # Check by username for primary DB channel
             if hasattr(client, 'db_channel') and channel_id == client.db_channel.username:
                 return msg_id, client.db
-            # Check against multiple DB channels usernames (if needed)
             db_channels = getattr(client, 'db_channels', {})
             for channel_id_str, channel_data in db_channels.items():
                 try:
@@ -92,74 +84,51 @@ async def get_message_id(client, message):
     else:
         return 0, 0
 
-
 #===============================================================#
 
 async def get_message_id_legacy(client, message):
-    """Legacy function for backward compatibility - returns only message ID"""
     msg_id, _ = await get_message_id(client, message)
     return msg_id
-
 
 #===============================================================#
 
 async def get_messages_from_db_channels(client, temb_ids):
-    """Get messages from multiple DB channels - tries primary first, then falls back to others"""
     messages = []
-    total_messages = 0
-    
-    # First try primary DB channel
     try:
         primary_db = getattr(client, 'primary_db_channel', client.db)
-        msgs = await client.get_messages(
-            chat_id=primary_db,
-            message_ids=temb_ids
-        )
-        # Filter out None messages (deleted/not found)
+        msgs = await client.get_messages(chat_id=primary_db, message_ids=temb_ids)
         valid_msgs = [msg for msg in msgs if msg is not None]
         messages.extend(valid_msgs)
         found_ids = {msg.id for msg in valid_msgs}
         missing_ids = [mid for mid in temb_ids if mid not in found_ids]
-        
-        # If we found all messages, return early
+
         if not missing_ids:
             return messages
-        
-        # Try other DB channels for missing messages
+
         db_channels = getattr(client, 'db_channels', {})
         for channel_id_str, channel_data in db_channels.items():
-            if not channel_data.get('is_active', True):  # Skip inactive channels
+            if not channel_data.get('is_active', True):
                 continue
-            if int(channel_id_str) == primary_db:  # Skip primary (already tried)
+            if int(channel_id_str) == primary_db:
                 continue
-                
             try:
-                additional_msgs = await client.get_messages(
-                    chat_id=int(channel_id_str),
-                    message_ids=missing_ids
-                )
+                additional_msgs = await client.get_messages(chat_id=int(channel_id_str), message_ids=missing_ids)
                 valid_additional = [msg for msg in additional_msgs if msg is not None]
                 messages.extend(valid_additional)
-                
-                # Update missing IDs
                 found_additional_ids = {msg.id for msg in valid_additional}
                 missing_ids = [mid for mid in missing_ids if mid not in found_additional_ids]
-                
-                # If we found all remaining messages, break
                 if not missing_ids:
                     break
-                    
             except Exception as e:
                 client.LOGGER(__name__, client.name).warning(f"Error getting messages from DB channel {channel_id_str}: {e}")
                 continue
-        
+
     except FloodWait as e:
         await asyncio.sleep(e.x)
-        # Retry with the same function
         return await get_messages_from_db_channels(client, temb_ids)
     except Exception as e:
         client.LOGGER(__name__, client.name).warning(f"Error getting messages from DB channels: {e}")
-    
+
     return messages
 
 #===============================================================#
@@ -199,86 +168,64 @@ async def is_bot_admin(client, channel_id):
             return True, None
         return False, "Bot is not an admin in the channel."
     except errors.ChatAdminRequired:
-        return False, "Bot lacks perminsion to access admin information in this channel."
+        return False, "Bot lacks permission to access admin information in this channel."
     except Exception as e:
         return False, f"Unexpected error: {str(e)}"
 
 #===============================================================#
 
 async def check_subscription(client, user_id):
-    """Enhanced subscription check with better request channel handling."""
     statuses = {}
 
-    # Ensure user exists in database
     if not await client.mongodb.present_user(user_id):
         await client.mongodb.add_user(user_id)
 
     for channel_id, (channel_name, channel_link, request, timer) in client.fsub_dict.items():
         try:
-            # Get actual membership status first
             user = await client.get_chat_member(channel_id, user_id)
             actual_status = user.status
-            
-            # If user is already a member, admin, or owner
+
             if actual_status in {ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER}:
                 await client.mongodb.update_fsub_status(user_id, channel_id, "joined")
                 await client.mongodb.add_channel_user(channel_id, user_id)
-                
-                # If there was a pending join request, mark it as approved
                 if request and await client.mongodb.has_submitted_join_request(user_id, channel_id):
                     await client.mongodb.update_join_request_status(user_id, channel_id, "approved")
-                
                 statuses[channel_id] = actual_status
                 continue
-            
-            # User is not a member - check if they left after being approved  
+
             if request:
-                # For request channels, check if user has submitted a request
                 has_request = await client.mongodb.has_submitted_join_request(user_id, channel_id)
                 if has_request:
-                    # User has submitted request but not yet a member
                     request_status = await client.mongodb.get_join_request_status(user_id, channel_id)
-                    
                     if request_status == "approved":
-                        # Request was approved but user still not in channel
-                        # This means user might have left after approval - force them to rejoin
                         await client.mongodb.update_fsub_status(user_id, channel_id, "left")
                         await client.mongodb.remove_join_request(user_id, channel_id)
                         statuses[channel_id] = ChatMemberStatus.BANNED
                     else:
-                        # Request is still pending, allow user to proceed
                         await client.mongodb.update_fsub_status(user_id, channel_id, "request_submitted")
-                        statuses[channel_id] = ChatMemberStatus.MEMBER  # Treat as subscribed for request channels
+                        statuses[channel_id] = ChatMemberStatus.MEMBER
                 else:
-                    # No request submitted yet for request channel
                     await client.mongodb.update_fsub_status(user_id, channel_id, "not_requested")
                     statuses[channel_id] = ChatMemberStatus.BANNED
             else:
-                # Regular channel (not request), user must be a member
                 await client.mongodb.update_fsub_status(user_id, channel_id, "left")
                 await client.mongodb.remove_channel_user(channel_id, user_id)
                 statuses[channel_id] = ChatMemberStatus.BANNED
-                
+
         except UserNotParticipant:
-            # User is not in the channel
             await client.mongodb.update_fsub_status(user_id, channel_id, "left")
             await client.mongodb.remove_channel_user(channel_id, user_id)
-            
             if request:
-                # For request channels, check if user has submitted a request
                 has_request = await client.mongodb.has_submitted_join_request(user_id, channel_id)
                 if has_request:
-                    # User has submitted request but not in channel - still allow access for request channels
                     await client.mongodb.update_fsub_status(user_id, channel_id, "request_submitted")
-                    statuses[channel_id] = ChatMemberStatus.MEMBER  # Treat as subscribed for request channels
+                    statuses[channel_id] = ChatMemberStatus.MEMBER
                 else:
-                    # No request submitted yet
                     await client.mongodb.update_fsub_status(user_id, channel_id, "not_requested")
                     statuses[channel_id] = ChatMemberStatus.BANNED
             else:
-                # Regular channel, user must join
                 statuses[channel_id] = ChatMemberStatus.BANNED
-                
+
         except Forbidden:
             client.LOGGER(__name__, client.name).warning(f"Bot lacks permission for {channel_name}.")
             statuses[channel_id] = None
@@ -291,7 +238,6 @@ async def check_subscription(client, user_id):
 #===============================================================#
 
 def is_user_subscribed(statuses):
-    """Check if user is subscribed to all channels."""
     return all(
         status in {ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER}
         for status in statuses.values() if status is not None
@@ -300,20 +246,16 @@ def is_user_subscribed(statuses):
 #===============================================================#
 
 def force_sub(func):
-    """Decorator to enforce force subscription before executing a command."""
     async def wrapper(client: Client, message: Message):
         if not client.fsub_dict:
             return await func(client, message)
+
         photo = client.messages.get('FSUB_PHOTO', '')
         if photo:
-            msg = await message.reply_photo(
-                caption="<b>ᴡᴀɪᴛ ᴀ sᴇᴄᴏɴᴅ.....</b>", 
-                photo=photo
-            )
+            msg = await message.reply_photo(caption="<b>ᴡᴀɪᴛ ᴀ sᴇᴄᴏɴᴅ.....</b>", photo=photo)
         else:
-            msg = await message.reply(
-                "<code><b>ᴡᴀɪᴛ ᴀ sᴇᴄᴏɴᴅ.....</b></code>"
-            )
+            msg = await message.reply("<code><b>ᴡᴀɪᴛ ᴀ sᴇᴄᴏɴᴅ.....</b></code>")
+
         user_id = message.from_user.id
         statuses = await check_subscription(client, user_id)
 
@@ -321,14 +263,12 @@ def force_sub(func):
             await msg.delete()
             return await func(client, message)
 
-        # User is not subscribed to all channels
         buttons = []
         channels_message = f"{client.messages.get('FSUB', '')}\n\n"
 
         for channel_id, (channel_name, channel_link, request, timer) in client.fsub_dict.items():
             status = statuses.get(channel_id, None)
 
-            # Generate invite link if needed
             if timer > 0:
                 expire_time = datetime.now() + timedelta(minutes=timer)
                 try:
@@ -341,30 +281,41 @@ def force_sub(func):
                 except Exception as e:
                     client.LOGGER(__name__, client.name).warning(f"Error creating invite link for {channel_name}: {e}")
 
-            # Add button based on user status
             if status not in {ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER}:
-                # Check if user has already submitted request for request channels
                 if request and await client.mongodb.has_submitted_join_request(user_id, channel_id):
                     request_status = await client.mongodb.get_join_request_status(user_id, channel_id)
                     if request_status == "pending":
-                        # Don't add button if request is still pending
                         continue
-                    elif request_status == "approved":
-                        # User can now join the channel
-                        button_text = f"{channel_name}"
-                    else:
-                        button_text = f"{channel_name}"
-                else:
-                    # User hasn't submitted request or it's a regular channel
-                    if request:
-                        button_text = f"{channel_name}"
-                    else:
-                        button_text = f"{channel_name}"
-                
-               #===============================================================#
+                buttons.append(InlineKeyboardButton(channel_name, url=channel_link))
+
+        # I've Joined callback button — hamesha dikhega
+        payload = ""
+        try:
+            from_link = (message.text or "").split(" ")
+            if len(from_link) > 1 and from_link[1]:
+                payload = from_link[1]
+        except Exception:
+            pass
+
+        buttons.append(InlineKeyboardButton("✦ ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ", callback_data=f"fsub_check#{payload}"))
+
+        buttons_markup = InlineKeyboardMarkup([[btn] for btn in buttons]) if buttons else None
+
+        try:
+            await msg.edit_text(text=channels_message, reply_markup=buttons_markup)
+        except Exception as e:
+            client.LOGGER(__name__, client.name).warning(f"Error updating force sub message: {e}")
+            try:
+                await msg.delete()
+                await message.reply(text=channels_message, reply_markup=buttons_markup)
+            except Exception:
+                pass
+
+    return wrapper
+
+#===============================================================#
 
 async def handle_fsub_check(client: Client, query):
-    """ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ button callback handler"""
     user_id = query.from_user.id
     data = query.data.split("#")
     payload = data[1] if len(data) > 1 else ""
@@ -379,41 +330,20 @@ async def handle_fsub_check(client: Client, query):
         except Exception:
             pass
         if payload and payload != "check":
-            from helper.helper_func import decode
             try:
-                fake_msg_text = f"/start {payload}"
-                from pyrogram.types import Message
                 await client.send_message(user_id, f"/start {payload}")
             except Exception:
                 pass
         else:
-            await client.send_message(
-                user_id,
-                "✦ ᴠᴇʀɪꜰɪᴇᴅ — ʏᴏᴜ'ʀᴇ ɢᴏᴏᴅ ᴛᴏ ɢᴏ"
-            )
+            await client.send_message(user_id, "✦ ᴠᴇʀɪꜰɪᴇᴅ — ʏᴏᴜ'ʀᴇ ɢᴏᴏᴅ ᴛᴏ ɢᴏ")
     else:
         await query.answer(
             "✦ sᴛɪʟʟ ɴᴏᴛ ᴊᴏɪɴᴇᴅ — ᴘʟᴇᴀsᴇ ᴊᴏɪɴ ᴀʟʟ ᴄʜᴀɴɴᴇʟs",
             show_alert=True
         )
 
-        # Edit message with status update and buttons
-        try:
-            await msg.edit_text(text=channels_message, reply_markup=buttons_markup)
-        except Exception as e:
-            client.LOGGER(__name__, client.name).warning(f"Error updating force sub message: {e}")
-            # Fallback: send new message if edit fails
-            try:
-                await msg.delete()
-                await message.reply(text=channels_message, reply_markup=buttons_markup)
-            except Exception:
-                pass
-
-    return wrapper
-
 #===============================================================#
 
-#Time conversion for auto delete timer
 def convert_time(duration_seconds: int) -> str:
     periods = [
         ('Yᴇᴀʀ', 60 * 60 * 24 * 365),
@@ -423,70 +353,65 @@ def convert_time(duration_seconds: int) -> str:
         ('Minute', 60),
         ('Second', 1)
     ]
-
     parts = []
     for period_name, period_seconds in periods:
         if duration_seconds >= period_seconds:
             num_periods = duration_seconds // period_seconds
             duration_seconds %= period_seconds
             parts.append(f"{num_periods} {period_name}{'s' if num_periods > 1 else ''}")
-
     if len(parts) == 0:
         return "0 Sᴇᴄᴏɴᴅ"
     elif len(parts) == 1:
         return parts[0]
     else:
-        return ', '.join(parts[:-1]) +' ᴀɴᴅ '+ parts[-1]
+        return ', '.join(parts[:-1]) + ' ᴀɴᴅ ' + parts[-1]
 
-#===============================================================#
-#.........Auto Delete Functions.......#
 #===============================================================#
 
 DEL_MSG = """<b>This File is deleting automatically in <a href="https://t.me/{username}">{time}</a>.. Forward in your Saved Messages..!</b>"""
 
-#Function for provide auto delete notification message
-async def auto_del_notification(bot_username, msg, delay_time, transfer): 
-    temp = await msg.reply_text(DEL_MSG.format(username=bot_username, time=convert_time(delay_time)), disable_web_page_preview = True) 
-
+async def auto_del_notification(bot_username, msg, delay_time, transfer):
+    temp = await msg.reply_text(DEL_MSG.format(username=bot_username, time=convert_time(delay_time)), disable_web_page_preview=True)
     await asyncio.sleep(delay_time)
     try:
         if transfer:
             try:
                 name = "• ɢᴇᴛ ғɪʟᴇs •"
                 link = f"https://t.me/{bot_username}?start={transfer}"
-                button = [[InlineKeyboardButton(text=name, url=link), InlineKeyboardButton(text="ᴄʟᴏsᴇ •", callback_data = "close")]]
-
-                await temp.edit_text(text=f"<b>›› Pʀᴇᴠɪᴏᴜs Mᴇssᴀɢᴇ ᴡᴀs Dᴇʟᴇᴛᴇᴅ\n\nIғ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ɢᴇᴛ ᴛʜᴇ ғɪʟᴇs ᴀɢᴀɪɴ, ᴛʜᴇɴ ᴄʟɪᴄᴋ: <a href={link}>{name}</a> ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴇʟsᴇ ᴄʟᴏsᴇ ᴛʜɪs ᴍᴇssᴀɢᴇ.</b>", reply_markup=InlineKeyboardMarkup(button), disable_web_page_preview = True)
-
+                button = [[InlineKeyboardButton(text=name, url=link), InlineKeyboardButton(text="ᴄʟᴏsᴇ •", callback_data="close")]]
+                await temp.edit_text(
+                    text=f"<b>›› Pʀᴇᴠɪᴏᴜs Mᴇssᴀɢᴇ ᴡᴀs Dᴇʟᴇᴛᴇᴅ\n\nIғ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ɢᴇᴛ ᴛʜᴇ ғɪʟᴇs ᴀɢᴀɪɴ, ᴛʜᴇɴ ᴄʟɪᴄᴋ: <a href={link}>{name}</a> ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴇʟsᴇ ᴄʟᴏsᴇ ᴛʜɪs ᴍᴇssᴀɢᴇ.</b>",
+                    reply_markup=InlineKeyboardMarkup(button),
+                    disable_web_page_preview=True
+                )
             except Exception as e:
                 await temp.edit_text(f"<b>›› Pʀᴇᴠɪᴏᴜs Mᴇssᴀɢᴇ ᴡᴀs Dᴇʟᴇᴛᴇᴅ </b>")
-                print(f"Error occured while editing the Delete message: {e}")
+                print(f"Error occurred while editing the Delete message: {e}")
         else:
             await temp.edit_text(f"<b>Pʀᴇᴠɪᴏᴜs Mᴇssᴀɢᴇ ᴡᴀs Dᴇʟᴇᴛᴇᴅ </b>")
-
     except Exception as e:
-        print(f"Error occured while editing the Delete message: {e}")
+        print(f"Error occurred while editing the Delete message: {e}")
         await temp.edit_text(f"<b>Pʀᴇᴠɪᴏᴜs Mᴇssᴀɢᴇ ᴡᴀs Dᴇʟᴇᴛᴇᴅ </b>")
-
-    try: await msg.delete()
-    except Exception as e: print(f"Error occurred on auto_del_notification() : {e}")
-
-#Function for deleteing files/Messages.....
-async def delete_message(msg, delay_time): 
-    await asyncio.sleep(delay_time)
-    
-    try: await msg.delete()
-    except Exception as e: print(f"Error occurred on delete_message() : {e}")
+    try:
+        await msg.delete()
+    except Exception as e:
+        print(f"Error occurred on auto_del_notification(): {e}")
 
 #===============================================================#
 
-#Function for batch auto delete - sends one notification for all files
+async def delete_message(msg, delay_time):
+    await asyncio.sleep(delay_time)
+    try:
+        await msg.delete()
+    except Exception as e:
+        print(f"Error occurred on delete_message(): {e}")
+
+#===============================================================#
+
 async def batch_auto_del_notification(bot_username, messages, delay_time, transfer_link, chat_id, client):
-    """Send one notification for batch of files and delete all after timer"""
     if not messages:
         return
 
-    # DELIVERY pool se random photo fetch
     delivery_photo = None
     try:
         import random
@@ -504,31 +429,21 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
 
     try:
         if delivery_photo:
-            notification_msg = await client.send_photo(
-                chat_id=chat_id,
-                photo=delivery_photo,
-                caption=del_text,
-            )
+            notification_msg = await client.send_photo(chat_id=chat_id, photo=delivery_photo, caption=del_text)
         else:
-            notification_msg = await client.send_message(
-                chat_id=chat_id,
-                text=del_text,
-                disable_web_page_preview=True
-            )
+            notification_msg = await client.send_message(chat_id=chat_id, text=del_text, disable_web_page_preview=True)
     except Exception as e:
         print(f"Error sending delivery notification: {e}")
         return
 
     await asyncio.sleep(delay_time)
 
-    # Sab files delete karo
     for msg in messages:
         try:
             await msg.delete()
         except Exception as e:
             print(f"Error deleting message {getattr(msg, 'id', 'Unknown')}: {e}")
 
-    # Notification update karo
     deleted_text = (
         f"<blockquote>✦ ꜰɪʟᴇs ᴅᴇʟᴇᴛᴇᴅ</blockquote>\n"
         f"›› ꜰɪʟᴇs ʜᴀᴠᴇ ʙᴇᴇɴ ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇᴅ."
@@ -543,16 +458,9 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
                 InlineKeyboardButton(text="ᴄʟᴏsᴇ", callback_data="close")
             ]]
             if delivery_photo:
-                await notification_msg.edit_caption(
-                    caption=deleted_text,
-                    reply_markup=InlineKeyboardMarkup(button)
-                )
+                await notification_msg.edit_caption(caption=deleted_text, reply_markup=InlineKeyboardMarkup(button))
             else:
-                await notification_msg.edit_text(
-                    text=deleted_text,
-                    reply_markup=InlineKeyboardMarkup(button),
-                    disable_web_page_preview=True
-                )
+                await notification_msg.edit_text(text=deleted_text, reply_markup=InlineKeyboardMarkup(button), disable_web_page_preview=True)
         else:
             if delivery_photo:
                 await notification_msg.edit_caption(caption=deleted_text)
@@ -560,40 +468,3 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
                 await notification_msg.edit_text(text=deleted_text, disable_web_page_preview=True)
     except Exception as e:
         print(f"Error updating notification message: {e}")
-
-        #===============================================================#
-
-async def handle_fsub_check(client: Client, query):
-    """ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ button callback handler"""
-    user_id = query.from_user.id
-    data = query.data.split("#")
-    payload = data[1] if len(data) > 1 else ""
-
-    await query.answer("ᴄʜᴇᴄᴋɪɴɢ...", show_alert=False)
-
-    statuses = await check_subscription(client, user_id)
-
-    if is_user_subscribed(statuses):
-        try:
-            await query.message.delete()
-        except Exception:
-            pass
-        if payload and payload != "check":
-            from helper.helper_func import decode
-            try:
-                fake_msg_text = f"/start {payload}"
-                from pyrogram.types import Message
-                await client.send_message(user_id, f"/start {payload}")
-            except Exception:
-                pass
-        else:
-            await client.send_message(
-                user_id,
-                "✦ ᴠᴇʀɪꜰɪᴇᴅ — ʏᴏᴜ'ʀᴇ ɢᴏᴏᴅ ᴛᴏ ɢᴏ"
-            )
-    else:
-        await query.answer(
-            "✦ sᴛɪʟʟ ɴᴏᴛ ᴊᴏɪɴᴇᴅ — ᴘʟᴇᴀsᴇ ᴊᴏɪɴ ᴀʟʟ ᴄʜᴀɴɴᴇʟs",
-            show_alert=True
-        )
-                  

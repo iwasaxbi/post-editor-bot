@@ -11,14 +11,6 @@ import asyncio
 
 #===============================================================#
 
-# ✅ FIX: "Same image repeat lagna" wala perceived-bug fix.
-# random.choice() khud bug-free tha (har call independent thi), lekin
-# 7-10 photos ke chhote pool me kabhi-kabhi consecutively same photo
-# aana statistically normal hai — user ko "atak gaya" jaisa feel deta hai.
-# Fix: per photo_type, last-shown photo track karo (MongoDB me persist —
-# RAM nahi, kyunki dev ke time bot frequently restart hota hai aur RAM
-# wala tracker restart pe reset ho jata) aur use current choice se
-# exclude karo (jab tak pool me sirf 1 photo na ho).
 async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
     try:
         pool = await client.mongodb.get_random_photos(photo_type)
@@ -97,9 +89,7 @@ async def start_command(client: Client, message: Message):
                 photo=short_photo,
                 caption=short_caption,
                 reply_markup=InlineKeyboardMarkup([
-                    [
-                        InlineKeyboardButton("• ᴏᴘᴇɴ ʟɪɴᴋ •", url=short_link)
-                    ]
+                    [InlineKeyboardButton("• ᴏᴘᴇɴ ʟɪɴᴋ •", url=short_link)]
                 ])
             )
             return
@@ -205,7 +195,7 @@ async def start_command(client: Client, message: Message):
             return
         if info and not info.get("is_premium", True):
             await show_wait_timer(client, message.from_user.id, info["wait_seconds"], info["used"], info["limit"])
-        
+
         yugen_msgs = []
         for msg in messages:
             caption_template = await client.mongodb.get_message_setting("CAPTION", default="")
@@ -250,15 +240,14 @@ async def start_command(client: Client, message: Message):
 
     # Normal start message
     else:
-        buttons = [
-            [
-                InlineKeyboardButton("⚜️ ꜰᴇᴀᴛᴜʀᴇꜱ", callback_data="help_page_1"),
-                InlineKeyboardButton("ℹ️ ᴀʙᴏᴜᴛ", callback_data="about"),
-                InlineKeyboardButton("✖️ ᴄʟᴏꜱᴇ", callback_data='close')
-            ]
-        ]
+        # Admin ke liye settings button upar, baaki buttons neeche
+        buttons = []
         if user_id in client.admins:
-            buttons.insert(0, [InlineKeyboardButton("⛩️ ꜱᴇᴛᴛɪɴɢꜱ ⛩️", callback_data="settings")])
+            buttons.append([InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings")])
+
+        buttons.append([InlineKeyboardButton("ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1")])
+        buttons.append([InlineKeyboardButton("ᴀʙᴏᴜᴛ", callback_data="about")])
+        buttons.append([InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="close")])
 
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
         start_text = await client.mongodb.get_message_setting("START", default="Welcome, {mention}")

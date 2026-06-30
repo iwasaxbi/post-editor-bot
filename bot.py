@@ -200,6 +200,7 @@ class Bot(Client):
             self.LOGGER(__name__, self.name).warning(f"Failed to send restart notification to owner: {e}")
         
         self.username = usr_bot_me.username
+        self.LOGGER(__name__, self.name).info(f"🔍 START() CALL COMPLETED - PID: {os.getpid()}")
     async def stop(self, *args):
         await super().stop()
         self.LOGGER(__name__, self.name).info("Bot stopped.")

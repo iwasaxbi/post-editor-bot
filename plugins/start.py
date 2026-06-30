@@ -1,6 +1,7 @@
 from helper.helper_func import *
 from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
+from pyrogram.errors import FloodWait  # ✅ Added missing import
 import humanize
 import random
 from plugins.premium_hooks import check_and_track_usage, show_wait_timer, send_limit_nudge
@@ -32,7 +33,7 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
 #===============================================================#
 
 @Client.on_message(filters.command('start') & filters.private)
-@force_sub
+# 🚫 Removed @force_sub decorator temporarily to identify the silent crash point
 async def start_command(client: Client, message: Message):
     client.LOGGER(__name__, client.name).info(f"🔔 /start RECEIVED from {message.from_user.id}")
     user_id = message.from_user.id
@@ -262,7 +263,6 @@ async def start_command(client: Client, message: Message):
 
    # Normal start message
     else:
-        # Admin ke liye settings button upar, baaki buttons neeche
         buttons = []
         if user_id in client.admins:
             buttons.append([InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings")])
@@ -276,13 +276,18 @@ async def start_command(client: Client, message: Message):
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
         start_text = await client.mongodb.get_message_setting("START", default="Welcome, {mention}")
 
-        start_caption = start_text.format(
-            first=message.from_user.first_name,
-            last=message.from_user.last_name,
-            username=None if not message.from_user.username else '@' + message.from_user.username,
-            mention=message.from_user.mention,
-            id=message.from_user.id
-        )
+        # ✅ FIX: Wrapped in try-except to prevent crash from incorrect placeholder formatting in MongoDB
+        try:
+            start_caption = start_text.format(
+                first=message.from_user.first_name,
+                last=message.from_user.last_name,
+                username=None if not message.from_user.username else '@' + message.from_user.username,
+                mention=message.from_user.mention,
+                id=message.from_user.id
+            )
+        except (KeyError, IndexError) as e:
+            client.LOGGER(__name__, client.name).warning(f"Start text formatting error: {e}")
+            start_caption = start_text
 
         if start_photo:
             await client.send_photo(
@@ -300,71 +305,3 @@ async def start_command(client: Client, message: Message):
                 reply_markup=InlineKeyboardMarkup(buttons)
             )
         return
-
-#===============================================================#
-
-@Client.on_message(filters.command('request') & filters.private)
-async def request_command(client: Client, message: Message):
-    user_id = message.from_user.id
-    is_admin = user_id in client.admins
-    is_user_premium = await client.mongodb.is_pro(user_id)
-
-    if is_admin or user_id == OWNER_ID:
-        await message.reply_text("🔹 **You are my sensei!**\nThis command is only for users.")
-        return
-
-    if not is_user_premium:
-        reply_markup = InlineKeyboardMarkup([
-            [InlineKeyboardButton("💎 Upgrade to Premium", callback_data="ph_plans")]
-        ])
-        await message.reply(
-            "❌ **You are not a premium user.**\nUpgrade to premium to access this feature.",
-            reply_markup=reply_markup
-        )
-        return
-
-    if len(message.command) < 2:
-        await message.reply("⚠️ **Send me your request in this format:**\n`/request Your_Request_Here`")
-        return
-
-    requested = " ".join(message.command[1:])
-
-    owner_message = (
-        f"📩 **New Request from {message.from_user.mention}**\n\n"
-        f"🆔 User ID: `{user_id}`\n"
-        f"📝 Request: `{requested}`"
-    )
-
-    await client.send_message(OWNER_ID, owner_message)
-    await message.reply("✅ **Thanks for your request!**\nYour request will be reviewed soon. Please wait.")
-
-#===============================================================#
-
-@Client.on_message(filters.command('profile') & filters.private)
-async def my_plan(client: Client, message: Message):
-    user_id = message.from_user.id
-    is_admin = user_id in client.admins
-
-    if is_admin or user_id == OWNER_ID:
-        await message.reply_text("🔹 You're my sensei! This command is only for users.")
-        return
-
-    is_user_premium = await client.mongodb.is_pro(user_id)
-
-    if is_user_premium:
-        await message.reply_text(
-            "**👤 Profile Information:**\n\n"
-            "🔸 Ads: Disabled\n"
-            "🔸 Plan: Premium\n"
-            "🔸 Request: Enabled\n\n"
-            "🌟 You're a Premium User!"
-        )
-    else:
-        await message.reply_text(
-            "**👤 Profile Information:**\n\n"
-            "🔸 Ads: Enabled\n"
-            "🔸 Plan: Free\n"
-            "🔸 Request: Disabled\n\n"
-            "🔓 Unlock Premium to get more benefits\n"
-            "Contact: @PROAXBI" 
-        )

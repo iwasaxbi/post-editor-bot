@@ -8,13 +8,15 @@ from helper.helper_func import encode
 
 #===============================================================#
 
-@Client.on_message(filters.private & ~filters.command(['start', 'shortner','users','broadcast','batch','genlink','stats', 'pbroadcast', 'db', 'adddb', 'add_db', 'removedb', 'rm_db',  'ban', 'unban', 'addpremium', 'delpremium', 'premiumusers', 'request', 'profile', 'plans', 'setqr']))
+@Client.on_message(filters.private & ~filters.command(['start', 'shortner','users','broadcast','batch','genlink','stats', 'pbroadcast', 'db', 'adddb', 'add_db', 'removedb', 'rm_db', 'ban', 'unban', 'addpremium', 'delpremium', 'premiumusers', 'request', 'profile', 'plans', 'setqr']))
 async def channel_post(client: Client, message: Message):
+    # ✅ FIX: Agar admin edit mode mein hai, toh ye handler text ko link-generator mein nahi fasaega
     if message.from_user and message.from_user.id in _edit_states:
         return
 
-    if message.from_user.id not in client.admins:
+    if not message.from_user or message.from_user.id not in client.admins:
         return await message.reply(client.reply_text)
+        
     reply_text = await message.reply_text("Please Wait...!", quote = True)
     try:
         post_message = await message.copy(chat_id = client.db, disable_notification=True)
@@ -25,6 +27,7 @@ async def channel_post(client: Client, message: Message):
         print(e)
         await reply_text.edit_text("Something went Wrong..!")
         return
+        
     converted_id = post_message.id * abs(client.db)
     string = f"get-{converted_id}"
     base64_string = await encode(string)
@@ -39,10 +42,8 @@ async def channel_post(client: Client, message: Message):
 
 #===============================================================#
 
-# Post Manager ke liye in-memory debounce state
 _pm_pending = {}
 DEBOUNCE_SECONDS = 3
-
 
 def _get_monitored_channels(client: Client) -> set:
     monitored = set()
@@ -67,7 +68,6 @@ def _get_monitored_channels(client: Client) -> set:
                 continue
     return monitored
 
-
 async def _generate_batch_link(client: Client, channel_id: int, first_msg_id: int, last_msg_id: int) -> str:
     converted_first = first_msg_id * abs(channel_id)
     if first_msg_id == last_msg_id:
@@ -77,7 +77,6 @@ async def _generate_batch_link(client: Client, channel_id: int, first_msg_id: in
         string = f"get-{converted_first}-{converted_last}"
     base64_string = await encode(string)
     return f"https://t.me/{client.username}?start={base64_string}"
-
 
 def _build_preview_text(batch_id: str, file_count: int, first_message: Message) -> str:
     caption_preview = ""
@@ -98,7 +97,6 @@ def _build_preview_text(batch_id: str, file_count: int, first_message: Message) 
     lines.append("⬇️ ᴄᴀᴛᴇɢᴏʀʏ ᴄʜᴜɴᴏ:")
     return "\n".join(lines)
 
-
 CATEGORIES = {
     "ANIME": "🎌 Anime",
     "MANHWA": "📖 Manhwa",
@@ -109,7 +107,6 @@ CATEGORIES = {
     "EDITING": "✂️ Editing",
     "CUSTOM": "📝 Custom",
 }
-
 
 def _build_category_buttons(batch_id: str) -> InlineKeyboardMarkup:
     buttons = []
@@ -123,7 +120,6 @@ def _build_category_buttons(batch_id: str) -> InlineKeyboardMarkup:
         buttons.append(row)
     buttons.append([InlineKeyboardButton("❌ ᴄᴀɴᴄᴇʟ", callback_data=f"pm_cancel#{batch_id}")])
     return InlineKeyboardMarkup(buttons)
-
 
 async def _notify_admins(client: Client, batch_id: str, first_message: Message, file_count: int):
     admins = getattr(client, "admins", [])
@@ -140,18 +136,14 @@ async def _notify_admins(client: Client, batch_id: str, first_message: Message, 
         except Exception as e:
             client.LOGGER(__name__, client.name).warning(f"[post_manager] Admin {admin_id} notify error: {e}")
 
-
 async def _finalize_batch(client: Client, group_key: str):
     await asyncio.sleep(DEBOUNCE_SECONDS)
-
     group = _pm_pending.pop(group_key, None)
     if not group:
         return
-
     messages = group["messages"]
     if not messages:
         return
-
     messages.sort(key=lambda m: m.id)
     first_message = messages[0]
     last_message = messages[-1]
@@ -173,16 +165,12 @@ async def _finalize_batch(client: Client, group_key: str):
             "category": None,
             "selected_channels": [],
         })
-
     await _notify_admins(client, batch_id, first_message, len(messages))
-
 
 #===============================================================#
 
 @Client.on_message(filters.channel & filters.incoming)
 async def new_post(client: Client, message: Message):
-
-    # ── Post Manager detection ──────────────────────────────
     monitored = _get_monitored_channels(client)
     client.LOGGER(__name__, client.name).info(
         f"[post_manager] MSG from {message.chat.id} | Monitored: {monitored}"
@@ -198,9 +186,7 @@ async def new_post(client: Client, message: Message):
             fake_key = f"single_{message.chat.id}_{message.id}"
             _pm_pending[fake_key] = {"messages": [message]}
             asyncio.create_task(_finalize_batch(client, fake_key))
-    # ── /Post Manager detection ─────────────────────────────
 
-    # Existing logic — share URL button lagao
     if message.chat.id != client.db:
         return
     if client.disable_btn:

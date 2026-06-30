@@ -52,6 +52,7 @@ async def main():
     while attempt < max_retries:
         try:
             logger.info("Starting Bot Components...")
+            logger.info(f"🔁 COMPOSE ATTEMPT NUMBER: {attempt + 1}")
             await compose(app)
             break  # Success - loop se bahar
 

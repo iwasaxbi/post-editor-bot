@@ -11,7 +11,8 @@ from helper.helper_func import encode
 @Client.on_message(filters.private & ~filters.command(['start', 'shortner','users','broadcast','batch','genlink','stats', 'pbroadcast', 'db', 'adddb', 'add_db', 'removedb', 'rm_db',  'ban', 'unban', 'addpremium', 'delpremium', 'premiumusers', 'request', 'profile', 'plans', 'setqr']))
 async def channel_post(client: Client, message: Message):
     if message.from_user and message.from_user.id in _edit_states:
-    return
+        return
+
     if message.from_user.id not in client.admins:
         return await message.reply(client.reply_text)
     reply_text = await message.reply_text("Please Wait...!", quote = True)

@@ -34,6 +34,7 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
 @Client.on_message(filters.command('start') & filters.private)
 @force_sub
 async def start_command(client: Client, message: Message):
+    client.LOGGER(__name__, client.name).info(f"🔔 /start RECEIVED from {message.from_user.id}")
     user_id = message.from_user.id
 
     present = await client.mongodb.present_user(user_id)

@@ -1,7 +1,7 @@
 import asyncio
 import uuid
 from pyrogram import Client, filters
-from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
+from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, InputMediaPhoto
 from pyrogram.errors import FloodWait
 from helper.helper_func import encode
 
@@ -18,6 +18,10 @@ CATEGORIES = {
 
 _pending_groups = {}
 DEBOUNCE_SECONDS = 3
+
+# ★ NAYA — Edit flow ke liye admin ka temporary state RAM me
+# Structure: { admin_id: {"step": ..., "batch_id": ..., "channel_id": ..., "field": ...} }
+_edit_states = {}
 
 
 def _get_monitored_channels(client: Client) -> set:
@@ -359,11 +363,12 @@ async def on_send_post(client: Client, cq: CallbackQuery):
 
     posted_count = 0
     failed_channels = []
+    channel_message_map = {}   # ★ NAYA — {channel_id_str: message_id}, edit feature ke liye
 
     for ch_id in selected_channels:
         try:
             if banner_file_id:
-                await client.send_photo(
+                sent_msg = await client.send_photo(
                     chat_id=ch_id,
                     photo=banner_file_id,
                     caption=caption,
@@ -372,7 +377,7 @@ async def on_send_post(client: Client, cq: CallbackQuery):
                     protect_content=post_settings.get("protected", False),
                 )
             else:
-                await client.send_message(
+                sent_msg = await client.send_message(
                     chat_id=ch_id,
                     text=caption,
                     reply_markup=download_markup,
@@ -380,21 +385,23 @@ async def on_send_post(client: Client, cq: CallbackQuery):
                     protect_content=post_settings.get("protected", False),
                 )
             posted_count += 1
+            channel_message_map[str(ch_id)] = sent_msg.id   # ★ NAYA
         except FloodWait as e:
             await asyncio.sleep(e.value if hasattr(e, "value") else e.x)
             try:
                 if banner_file_id:
-                    await client.send_photo(
+                    sent_msg = await client.send_photo(
                         chat_id=ch_id, photo=banner_file_id, caption=caption,
                         reply_markup=download_markup,
                         protect_content=post_settings.get("protected", False),
                     )
                 else:
-                    await client.send_message(
+                    sent_msg = await client.send_message(
                         chat_id=ch_id, text=caption, reply_markup=download_markup,
                         protect_content=post_settings.get("protected", False),
                     )
                 posted_count += 1
+                channel_message_map[str(ch_id)] = sent_msg.id   # ★ NAYA
             except Exception as e2:
                 failed_channels.append(str(ch_id))
                 client.LOGGER(__name__, client.name).warning(f"[post_manager] Post failed {ch_id}: {e2}")
@@ -404,9 +411,14 @@ async def on_send_post(client: Client, cq: CallbackQuery):
 
     await db.update_recent_batch(batch_id, {"status": "posted"})
 
+    if channel_message_map:   # ★ NAYA — message ids save karo, edit feature ke liye zaroori
+        await db.save_posted_message_ids(batch_id, channel_message_map)
+
     result_text = f"<blockquote>✓ ᴘᴏsᴛᴇᴅ ᴛᴏ {posted_count}/{len(selected_channels)} ᴄʜᴀɴɴᴇʟs!</blockquote>"
     if failed_channels:
         result_text += f"\n\n⚠️ ꜰᴀɪʟᴇᴅ: {', '.join(failed_channels)}"
+    if channel_message_map:
+        result_text += "\n\n💡 ᴇᴅɪᴛ ᴋᴀʀɴᴇ ᴋᴇ ʟɪʏᴇ ᴄʜᴀɴɴᴇʟ ᴋɪ ᴘᴏsᴛ ɪsᴇ ʙᴏᴛ ᴋᴏ ꜰᴏʀᴡᴀʀᴅ ᴋᴀʀ ᴅᴏ."
 
     try:
         if cq.message.caption is not None:
@@ -415,3 +427,247 @@ async def on_send_post(client: Client, cq: CallbackQuery):
             await cq.message.edit_text(result_text)
     except Exception:
         pass
+
+
+# ═══════════════════════════════════════════════════════════
+# PART 3 — EDIT FEATURE (forward/reply se trigger, channel-wise alag)
+# ═══════════════════════════════════════════════════════════
+# Flow:
+#   1. Admin channel se post FORWARD karta hai bot ko (private DM me)
+#   2. Bot forward_from_chat + forward_from_message_id se batch dhundta hai
+#   3. Edit menu dikhata hai — Caption / Banner / Button URL / Sab kuch
+#   4. Admin jo bhi naya data bheje, sirf USI channel ki post update hoti hai
+#      (baaki channels ki posts untouched rehti hain)
+
+EDIT_FIELD_LABELS = {
+    "title": "Title", "status": "Status", "episodes": "Episodes",
+    "quality": "Quality", "audio": "Audio", "genres": "Genres", "synopsis": "Synopsis"
+}
+
+
+def _build_edit_menu(batch_id: str, channel_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("✏️ ᴄᴀᴘᴛɪᴏɴ ᴅᴀᴛᴀ", callback_data=f"pme_cap#{batch_id}#{channel_id}")],
+        [InlineKeyboardButton("🖼 ʙᴀɴɴᴇʀ", callback_data=f"pme_ban#{batch_id}#{channel_id}")],
+        [InlineKeyboardButton("🔗 ʙᴜᴛᴛᴏɴ ᴜʀʟ", callback_data=f"pme_url#{batch_id}#{channel_id}")],
+        [InlineKeyboardButton("❌ ᴄᴀɴᴄᴇʟ", callback_data=f"pme_cancel#{batch_id}#{channel_id}")],
+    ])
+
+
+@Client.on_message(filters.private & filters.forwarded)
+async def on_post_forwarded(client: Client, message: Message):
+    """Admin ne channel se ek post forward ki — edit flow trigger karo."""
+    admins = getattr(client, "admins", [])
+    if message.from_user is None or message.from_user.id not in admins:
+        return
+
+    fwd_chat = message.forward_from_chat
+    fwd_msg_id = message.forward_from_message_id
+    if not fwd_chat or not fwd_msg_id:
+        return  # User se forward hua hoga, channel se nahi — ignore
+
+    channel_id = fwd_chat.id
+    db = client.mongodb
+
+    batch_id = await db.get_batch_id_by_message(channel_id, fwd_msg_id)
+    if not batch_id:
+        return await message.reply(
+            "<blockquote>✗ ʏᴇ ᴘᴏsᴛ ʙᴏᴛ ᴋᴇ ʀᴇᴄᴏʀᴅs ᴍᴇ ɴᴀʜɪ ᴍɪʟɪ।</blockquote>\n"
+            "Sirf wahi posts edit ho sakti hain jo Post Manager se bheji gayi thi."
+        )
+
+    batch = await db.get_recent_batch(batch_id)
+    title = batch.get("title", "N/A")
+
+    await message.reply(
+        f"<blockquote>✏️ ᴘᴏsᴛ ᴇᴅɪᴛ</blockquote>\n\n"
+        f"📦 Title: <b>{title}</b>\n"
+        f"📡 Channel: <code>{channel_id}</code>\n\n"
+        f"Kya edit karna hai?",
+        reply_markup=_build_edit_menu(batch_id, channel_id)
+    )
+
+
+@Client.on_callback_query(filters.regex(r"^pme_cap#"))
+async def on_edit_caption_start(client: Client, cq: CallbackQuery):
+    _, batch_id, channel_id = cq.data.split("#")
+    admin_id = cq.from_user.id
+
+    db = client.mongodb
+    batch = await db.get_recent_batch(batch_id)
+    current = "\n".join(f"{k}: {batch.get(k, '')}" for k in PLACEHOLDERS)
+
+    _edit_states[admin_id] = {
+        "step": "awaiting_caption",
+        "batch_id": batch_id,
+        "channel_id": int(channel_id)
+    }
+
+    await cq.message.edit_text(
+        f"<blockquote>✏️ ᴄᴀᴘᴛɪᴏɴ ᴇᴅɪᴛ</blockquote>\n\n"
+        f"Current data:\n<code>{current}</code>\n\n"
+        f"Naya data isi format me bhejo (sirf jo change karna hai wahi likho):\n\n"
+        f"<code>title: ...\nstatus: ...\nepisodes: ...\nquality: ...\naudio: ...\ngenres: ...\nsynopsis: ...</code>"
+    )
+    await cq.answer()
+
+
+@Client.on_callback_query(filters.regex(r"^pme_ban#"))
+async def on_edit_banner_start(client: Client, cq: CallbackQuery):
+    _, batch_id, channel_id = cq.data.split("#")
+    admin_id = cq.from_user.id
+
+    _edit_states[admin_id] = {
+        "step": "awaiting_banner",
+        "batch_id": batch_id,
+        "channel_id": int(channel_id)
+    }
+
+    await cq.message.edit_text("<blockquote>🖼 ɴᴀʏᴀ ʙᴀɴɴᴇʀ ᴘʜᴏᴛᴏ ʙʜᴇᴊᴏ:</blockquote>")
+    await cq.answer()
+
+
+@Client.on_callback_query(filters.regex(r"^pme_url#"))
+async def on_edit_url_start(client: Client, cq: CallbackQuery):
+    _, batch_id, channel_id = cq.data.split("#")
+    admin_id = cq.from_user.id
+
+    db = client.mongodb
+    batch = await db.get_recent_batch(batch_id)
+    current_link = batch.get("link", "")
+
+    _edit_states[admin_id] = {
+        "step": "awaiting_url",
+        "batch_id": batch_id,
+        "channel_id": int(channel_id)
+    }
+
+    await cq.message.edit_text(
+        f"<blockquote>🔗 ʙᴜᴛᴛᴏɴ ᴜʀʟ ᴇᴅɪᴛ</blockquote>\n\n"
+        f"Current: <code>{current_link}</code>\n\nNaya URL bhejo:"
+    )
+    await cq.answer()
+
+
+@Client.on_callback_query(filters.regex(r"^pme_cancel#"))
+async def on_edit_cancel(client: Client, cq: CallbackQuery):
+    admin_id = cq.from_user.id
+    _edit_states.pop(admin_id, None)
+    await cq.message.edit_text("<blockquote>❌ ᴇᴅɪᴛ ᴄᴀɴᴄᴇʟʟᴇᴅ</blockquote>")
+    await cq.answer()
+
+
+@Client.on_message(filters.private & filters.text & ~filters.forwarded)
+async def on_edit_text_input(client: Client, message: Message):
+    """Edit flow ka text input — sirf tab chalega jab admin ka edit-state active ho."""
+    admin_id = message.from_user.id
+    state = _edit_states.get(admin_id)
+    if not state:
+        return  # Edit flow active nahi — kisi aur handler ke liye chhod do
+
+    step = state["step"]
+    batch_id = state["batch_id"]
+    channel_id = state["channel_id"]
+    db = client.mongodb
+
+    if step == "awaiting_caption":
+        new_meta = {}
+        for line in message.text.strip().splitlines():
+            if ":" in line:
+                k, v = line.split(":", 1)
+                k = k.strip().lower()
+                if k in PLACEHOLDERS:
+                    new_meta[k] = v.strip()
+        if new_meta:
+            await db.update_recent_batch(batch_id, new_meta)
+        _edit_states.pop(admin_id, None)
+        await _apply_channel_edit(client, message, batch_id, channel_id)
+
+    elif step == "awaiting_url":
+        new_url = message.text.strip()
+        if not (new_url.startswith("http://") or new_url.startswith("https://") or new_url.startswith("t.me")):
+            return await message.reply("⚠️ Valid URL bhejo (http:// ya https:// se start ho).")
+        await db.update_recent_batch(batch_id, {"link": new_url})
+        _edit_states.pop(admin_id, None)
+        await _apply_channel_edit(client, message, batch_id, channel_id)
+
+
+@Client.on_message(filters.private & filters.photo & ~filters.forwarded)
+async def on_edit_photo_input(client: Client, message: Message):
+    """Edit flow ka photo input — sirf tab chalega jab admin 'awaiting_banner' step pe ho."""
+    admin_id = message.from_user.id
+    state = _edit_states.get(admin_id)
+    if not state or state.get("step") != "awaiting_banner":
+        return
+
+    batch_id = state["batch_id"]
+    channel_id = state["channel_id"]
+    db = client.mongodb
+
+    batch = await db.get_recent_batch(batch_id)
+    category = batch.get("category")
+    if category:
+        await db.set_post_template(category, banner_file_id=message.photo.file_id)
+
+    _edit_states.pop(admin_id, None)
+    await _apply_channel_edit(client, message, batch_id, channel_id, new_banner=message.photo.file_id)
+
+
+async def _apply_channel_edit(client: Client, reply_to: Message, batch_id: str, channel_id: int, new_banner: str = None):
+    """
+    Core function — naya caption/banner/url format karke sirf
+    USI channel ki post ko edit karta hai (Telegram edit_message_*).
+    """
+    db = client.mongodb
+    batch = await db.get_recent_batch(batch_id)
+    if not batch:
+        return await reply_to.reply("<blockquote>✗ ʙᴀᴛᴄʜ ᴅᴀᴛᴀ ɴᴀʜɪ ᴍɪʟᴀ।</blockquote>")
+
+    message_id = await db.get_posted_message_id(batch_id, channel_id)
+    if not message_id:
+        return await reply_to.reply("<blockquote>✗ ɪs ᴄʜᴀɴɴᴇʟ ᴋᴀ ᴍᴇssᴀɢᴇ ɪᴅ ɴᴀʜɪ ᴍɪʟᴀ।</blockquote>")
+
+    category = batch.get("category")
+    link = batch.get("link")
+
+    template = await db.get_post_template(category) or {}
+    banner_file_id = new_banner or template.get("banner_file_id") or ""
+    caption_format = template.get("caption_format") or "{title}\n\n{synopsis}"
+    caption = _format_caption(caption_format, batch, link)
+
+    download_markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url=link)]
+    ])
+
+    try:
+        if new_banner:
+            # Banner badla hai — media edit karna padega
+            await client.edit_message_media(
+                chat_id=channel_id,
+                message_id=message_id,
+                media=InputMediaPhoto(media=new_banner, caption=caption),
+                reply_markup=download_markup
+            )
+        elif banner_file_id:
+            await client.edit_message_caption(
+                chat_id=channel_id,
+                message_id=message_id,
+                caption=caption,
+                reply_markup=download_markup
+            )
+        else:
+            await client.edit_message_text(
+                chat_id=channel_id,
+                message_id=message_id,
+                text=caption,
+                reply_markup=download_markup
+            )
+
+        await reply_to.reply(
+            f"<blockquote>✅ ᴘᴏsᴛ ᴇᴅɪᴛ ʜᴏ ɢᴀʏɪ!</blockquote>\n\n"
+            f"📡 Channel: <code>{channel_id}</code>\n"
+            f"Purani post delete nahi hui — wahi update ho gayi ✨"
+        )
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(f"[post_manager] Edit failed {channel_id}/{message_id}: {e}")
+        await reply_to.reply(f"<blockquote>❌ ᴇᴅɪᴛ ꜰᴀɪʟ ʜᴏ ɢᴀʏᴀ:</blockquote>\n<code>{e}</code>")

@@ -1,14 +1,19 @@
 from helper.helper_func import *
 from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
-from pyrogram.errors import FloodWait  # ✅ Added missing import
+from pyrogram.errors import FloodWait 
 import humanize
 import random
-from plugins.premium_hooks import check_and_track_usage, show_wait_timer, send_limit_nudge
-from config import MSG_EFFECT, OWNER_ID
-from plugins.shortner import get_short
-from helper.helper_func import get_messages, force_sub, decode, batch_auto_del_notification
 import asyncio
+from config import MSG_EFFECT, OWNER_ID
+
+# ✅ SAFE IMPORTS: Agar inme koi error hoga toh log mein dikh jayega, file skip nahi hogi
+try:
+    from plugins.premium_hooks import check_and_track_usage, show_wait_timer, send_limit_nudge
+    from plugins.shortner import get_short
+    from helper.helper_func import get_messages, force_sub, decode, batch_auto_del_notification
+except Exception as e:
+    print(f"❌ CRITICAL IMPORT ERROR IN START.PY: {e}")
 
 #===============================================================#
 
@@ -32,12 +37,13 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
 
 #===============================================================#
 
-@Client.on_message(filters.command('start') & filters.private)
-# 🚫 Removed @force_sub decorator temporarily to identify the silent crash point
+# 🔥 FIX: Added group=-1 taaki ye handler sabse pehle execute ho, koi isse intercept na kar paye
+@Client.on_message(filters.command('start') & filters.private, group=-1)
 async def start_command(client: Client, message: Message):
+    # Immediate response check to verify if the command is hitting the code
     client.LOGGER(__name__, client.name).info(f"🔔 /start RECEIVED from {message.from_user.id}")
+    
     user_id = message.from_user.id
-
     present = await client.mongodb.present_user(user_id)
     if not present:
         try:
@@ -49,8 +55,8 @@ async def start_command(client: Client, message: Message):
     if is_banned:
         return await message.reply("**You have been banned from using this bot!**")
 
-    # ✅ Referral detection
     text = message.text
+    # Referral detection
     if len(text) > 7 and text.split(" ", 1)[1].startswith("ref_"):
         try:
             referrer_id = int(text.split("ref_")[1])
@@ -261,7 +267,7 @@ async def start_command(client: Client, message: Message):
             ))
         return
 
-   # Normal start message
+    # Normal start message
     else:
         buttons = []
         if user_id in client.admins:
@@ -276,7 +282,6 @@ async def start_command(client: Client, message: Message):
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
         start_text = await client.mongodb.get_message_setting("START", default="Welcome, {mention}")
 
-        # ✅ FIX: Wrapped in try-except to prevent crash from incorrect placeholder formatting in MongoDB
         try:
             start_caption = start_text.format(
                 first=message.from_user.first_name,

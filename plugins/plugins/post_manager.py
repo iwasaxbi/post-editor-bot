@@ -719,6 +719,7 @@ def _build_manage_category_buttons() -> InlineKeyboardMarkup:
             row = []
     if row:
         buttons.append(row)
+    buttons.append([InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pmm_to_pm_main")])
     return InlineKeyboardMarkup(buttons)
 
 
@@ -771,6 +772,20 @@ async def cmd_manage_posts(client: Client, message: Message):
     )
 
 
+@Client.on_callback_query(filters.regex(r"^pmm_cat_menu$"))
+async def on_manage_posts_button(client: Client, cq: CallbackQuery):
+    """Post Manager settings menu se 'MANAGE POSTS' button dabane par ye trigger hoga."""
+    admins = getattr(client, "admins", [])
+    if cq.from_user.id not in admins:
+        return await cq.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs!", show_alert=True)
+
+    await cq.message.edit_text(
+        "<blockquote>📋 ᴍᴀɴᴀɢᴇ ᴘᴏsᴛs</blockquote>\n\nCategory select karo:",
+        reply_markup=_build_manage_category_buttons()
+    )
+    await cq.answer()
+
+
 @Client.on_callback_query(filters.regex(r"^pmm_back_to_cat$"))
 async def on_manage_back_to_cat(client: Client, cq: CallbackQuery):
     await cq.message.edit_text(
@@ -778,6 +793,13 @@ async def on_manage_back_to_cat(client: Client, cq: CallbackQuery):
         reply_markup=_build_manage_category_buttons()
     )
     await cq.answer()
+
+
+@Client.on_callback_query(filters.regex(r"^pmm_to_pm_main$"))
+async def on_manage_back_to_pm_main(client: Client, cq: CallbackQuery):
+    """MANAGE POSTS ke category-list page se seedha Post Manager settings (pm_main) pe wapas."""
+    from plugins.post_manager_settings_part1 import pm_main
+    await pm_main(client, cq)
 
 
 @Client.on_callback_query(filters.regex(r"^pmm_cat#"))

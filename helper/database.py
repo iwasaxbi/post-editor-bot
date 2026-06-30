@@ -1130,4 +1130,44 @@ class MongoDB:
         """
         batch = await self.get_recent_batch(batch_id)
         posted = batch.get("posted_messages", {})
-        return posted.get(str(channel_id))    
+        return posted.get(str(channel_id))   
+
+    # ════════════════════════════════════════════════
+# ✅ AUTO POST SYSTEM — MANAGE POSTS (LIST/BROWSE FEATURE)
+# ════════════════════════════════════════════════
+# Ye method ek category ke "posted" status wale batches ko
+# paginated tareeke se deta hai — sabse naya pehle (newest first).
+#
+# Ye method apni MongoDB class ke END me (existing methods ke
+# saath, same indentation) paste kar dena.
+
+    async def get_posted_batches_by_category(self, category: str, skip: int = 0, limit: int = 10) -> list:
+        """
+        Ek category ke 'posted' batches lao, newest first, paginated.
+        skip — kitne skip karne hain (pagination/load-more ke liye)
+        limit — kitne is page me chahiye (default 10)
+
+        Returns: list of dicts, har dict me 'batch_id' bhi included hai.
+        """
+        category = category.upper()
+        cursor = self.settings_data.find({
+            "_id": {"$regex": "^recent_batch_"},
+            "status": "posted",
+            "category": category
+        }).sort("created_at", -1).skip(skip).limit(limit)
+
+        batches = []
+        async for doc in cursor:
+            doc["batch_id"] = doc["_id"].replace("recent_batch_", "")
+            doc.pop("_id", None)
+            batches.append(doc)
+        return batches
+
+    async def count_posted_batches_by_category(self, category: str) -> int:
+        """Ek category me total kitne posted batches hain (Load More button dikhana hai ya nahi, ye decide karne ke liye)."""
+        category = category.upper()
+        return await self.settings_data.count_documents({
+            "_id": {"$regex": "^recent_batch_"},
+            "status": "posted",
+            "category": category
+        })    

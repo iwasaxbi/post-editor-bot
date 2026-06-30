@@ -51,6 +51,8 @@ class Bot(Client):
         self.primary_db_channel = db  # Set initial primary DB channel
     
     async def start(self):
+        import os
+        self.LOGGER(__name__, self.name).info(f"🔍 PROCESS PID: {os.getpid()}")
         await super().start()
         usr_bot_me = await self.get_me()
         self.uptime = datetime.now()

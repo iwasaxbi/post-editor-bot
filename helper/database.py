@@ -1071,4 +1071,63 @@ class MongoDB:
             {"$set": {"credits": data["credits"] - 1}},
             upsert=True
         )
-        return True    
+        return True 
+
+    # ════════════════════════════════════════════════
+# ✅ AUTO POST SYSTEM — EDIT FEATURE (POSTED MESSAGE TRACKING)
+# ════════════════════════════════════════════════
+# Jab batch post hoti hai, har channel ka message_id save karna hai
+# is batch-document ke andar (recent_batch_<id> me hi, naya collection nahi).
+# Saath hi ek REVERSE LOOKUP banayenge: channel_id+message_id -> batch_id
+# taaki jab admin channel se post FORWARD kare bot ko, hum turant
+# pata laga sakein ki ye kis batch ka hissa thi (edit ke liye).
+#
+# Ye 3 methods apni MongoDB class ke END me (existing methods ke
+# saath, indentation match karke) paste kar dena.
+
+    async def save_posted_message_ids(self, batch_id: str, channel_message_map: dict) -> bool:
+        """
+        Batch successfully post hone ke baad, har channel ka message_id
+        save karo isi batch-document me.
+        channel_message_map example: { "-1001234567890": 452, "-1009876543210": 118 }
+        (keys string honi chahiye kyunki Mongo dict keys string maangta hai)
+
+        Saath hi REVERSE LOOKUP entries banao taaki forward/reply se
+        turant batch_id mil jaye.
+        """
+        try:
+            await self.settings_data.update_one(
+                {"_id": f"recent_batch_{batch_id}"},
+                {"$set": {"posted_messages": channel_message_map}},
+                upsert=True
+            )
+            # Reverse lookup — har channel:message_id ke liye ek chhota record
+            for channel_id_str, message_id in channel_message_map.items():
+                lookup_key = f"posted_lookup_{channel_id_str}_{message_id}"
+                await self.settings_data.update_one(
+                    {"_id": lookup_key},
+                    {"$set": {"batch_id": batch_id}},
+                    upsert=True
+                )
+            return True
+        except Exception as e:
+            print(f"Error saving posted message ids for batch {batch_id}: {e}")
+            return False
+
+    async def get_batch_id_by_message(self, channel_id: int, message_id: int) -> str:
+        """
+        Forward/reply trigger ke liye — channel_id + message_id se
+        batch_id reverse-lookup karo. Agar nahi mila to None.
+        """
+        lookup_key = f"posted_lookup_{channel_id}_{message_id}"
+        data = await self.settings_data.find_one({"_id": lookup_key})
+        return data.get("batch_id") if data else None
+
+    async def get_posted_message_id(self, batch_id: str, channel_id: int) -> int:
+        """
+        Ek batch ke andar, specific channel ka message_id nikalo
+        (edit_message_caption/edit_message_media call karne ke liye chahiye).
+        """
+        batch = await self.get_recent_batch(batch_id)
+        posted = batch.get("posted_messages", {})
+        return posted.get(str(channel_id))    

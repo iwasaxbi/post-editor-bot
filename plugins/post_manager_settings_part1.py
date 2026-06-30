@@ -72,6 +72,12 @@ __sᴇʟᴇᴄᴛ ᴀ ᴄᴀᴛᴇɢᴏʀʏ ᴛᴏ ᴍᴀɴᴀɢᴇ:__"""
                 callback_data=f"pm_cat_{key}"
             ))
         rows.append(row)
+
+    # ★ NAYA — Manage Posts button (forward/reply edit ke alawa, list se bhi browse karke edit)
+    rows.append([
+        InlineKeyboardButton("📝 ᴍᴀɴᴀɢᴇ ᴘᴏsᴛs", callback_data="pmm_cat_menu")
+    ])
+
     rows.append([
         InlineKeyboardButton("📋 ᴘᴇɴᴅɪɴɢ ʙᴀᴛᴄʜᴇs", callback_data="pm_batches"),
         InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="settings_page_2")

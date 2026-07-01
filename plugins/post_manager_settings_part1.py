@@ -73,7 +73,7 @@ __sᴇʟᴇᴄᴛ ᴀ ᴄᴀᴛᴇɢᴏʀʏ ᴛᴏ ᴍᴀɴᴀɢᴇ:__"""
             ))
         rows.append(row)
 
-    # ★ NAYA — Manage Posts button (forward/reply edit ke alawa, list se bhi browse karke edit)
+    # ✅ FIXED: Is button ka handler neeche jod diya hai
     rows.append([
         InlineKeyboardButton("📝 ᴍᴀɴᴀɢᴇ ᴘᴏsᴛs", callback_data="pmm_cat_menu")
     ])
@@ -193,7 +193,7 @@ async def pm_addch(client, query):
 
     await query.message.edit_text(
         f"<blockquote>{emoji} ᴀᴅᴅ ᴄʜᴀɴɴᴇʟ — {label}</blockquote>\n\n"
-        "__sᴇɴᴅ ᴛʜᴇ **ᴄʜᴀɴɴᴇʟ ɪᴅ** (ɴᴇɢᴀᴛɪᴠᴇ ɪɴᴛᴇɢᴇʀ) ᴏʀ **ꜰᴏʀᴡᴀʀᴅ ᴀɴʏ ᴍᴇssᴀɢᴇ** ꜰʀᴏᴍ ᴛʜᴇ ᴄʜᴀɴɴᴇʟ ɪɴ ᴛʜᴇ ɴᴇxᴛ 60 sᴇᴄᴏɴᴅs.__\n\n"
+        "__sᴇɴᴅ ᴛʜᴇ **ᴄʜᴀɴɴᴇʟ ɪɢ** (ɴᴇɢᴀᴛɪᴠᴇ ɪɴᴛᴇɢᴇʀ) ᴏʀ **ꜰᴏʀᴡᴀʀᴅ ᴀɴʏ ᴍᴇssᴀɢᴇ** ꜰʀᴏᴍ ᴛʜᴇ ᴄʜᴀɴɴᴇʟ ɪɴ ᴛʜᴇ ɴᴇxᴛ 60 sᴇᴄᴏɴᴅs.__\n\n"
         "**ᴇxᴀᴍᴘʟᴇ:** `-1001234567890`\n"
         "**ɴᴏᴛᴇ:** ʙᴏᴛ ᴍᴜsᴛ ʙᴇ ᴀᴅᴍɪɴ ɪɴ ᴛʜᴇ ᴄʜᴀɴɴᴇʟ!",
         reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✗ ᴄᴀɴᴄᴇʟ", callback_data=f"pm_cat_{cat}")]])
@@ -206,7 +206,6 @@ async def pm_addch(client, query):
             timeout=60
         )
 
-        # Forward se channel ID nikalo
         if res.forward_from_chat:
             channel_id = res.forward_from_chat.id
             chat_obj = res.forward_from_chat
@@ -233,7 +232,6 @@ async def pm_addch(client, query):
                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pm_cat_{cat}")]])
             )
 
-        # Already exists check
         try:
             existing = await client.mongodb.get_category_channels(cat) or []
             existing_ids = [ch.get("channel_id") for ch in existing]
@@ -245,7 +243,6 @@ async def pm_addch(client, query):
         except Exception:
             pass
 
-        # Bot access verify karo
         try:
             test = await client.send_message(channel_id, "🔍 ᴠᴇʀɪꜰʏɪɴɢ ᴀᴄᴄᴇss…")
             await test.delete()
@@ -255,7 +252,6 @@ async def pm_addch(client, query):
                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pm_cat_{cat}")]])
             )
 
-        # DB me add karo
         await client.mongodb.add_post_channel(cat, channel_id, channel_name)
 
         await query.message.edit_text(
@@ -302,7 +298,6 @@ async def pm_rmch(client, query):
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pm_cat_{cat}")]])
         )
 
-    # List with numbers
     lines = []
     for i, ch in enumerate(channels, 1):
         cid = ch.get("channel_id", "?")
@@ -311,7 +306,7 @@ async def pm_rmch(client, query):
 
     await query.message.edit_text(
         f"<blockquote>{emoji} ʀᴇᴍᴏᴠᴇ ᴄʜᴀɴɴᴇʟ — {label}</blockquote>\n\n"
-        f"**ᴄᴜʀʀᴇɴᴛ ᴄʜᴀɴɴᴇʟs:**\n" + "\n".join(lines) + "\n\n"
+        f"**<b>ᴄᴜʀʀᴇɴᴛ ᴄʜᴀɴɴᴇʟs:</b>**\n" + "\n".join(lines) + "\n\n"
         "__sᴇɴᴅ ᴛʜᴇ **ɴᴜᴍʙᴇʀ** ᴏꜰ ᴛʜᴇ ᴄʜᴀɴɴᴇʟ ᴛᴏ ʀᴇᴍᴏᴠᴇ ɪɴ 60 sᴇᴄᴏɴᴅs:__",
         reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✗ ᴄᴀɴᴄᴇʟ", callback_data=f"pm_cat_{cat}")]])
     )
@@ -360,3 +355,52 @@ async def pm_rmch(client, query):
             f"**✗ ᴇʀʀᴏʀ:** `{e}`",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pm_cat_{cat}")]])
         )
+
+# ================================================================
+# ✅ NEW: MANAGE POSTS BUTTON (pmm_cat_menu) HANDLER
+# ================================================================
+@Client.on_callback_query(filters.regex("^pmm_cat_menu$"))
+async def pmm_cat_menu(client, query):
+    if query.from_user.id not in client.admins:
+        return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs!", show_alert=True)
+    await query.answer()
+
+    lines = [
+        "<blockquote>📝 ᴘᴏsᴛ ᴍᴀɴᴀɢᴇʀ — ʙʀᴏᴡsᴇ ᴘᴏsᴛs</blockquote>",
+        "",
+        "__sᴇʟᴇᴄᴛ ᴀ ᴄᴀᴛᴇɢᴏʀʏ ᴛᴏ ʙʀᴏᴡsᴇ ʀᴇᴄᴇɴᴛ ʙᴀᴛᴄʜᴇs:__"
+    ]
+
+    rows = []
+    cat_keys = list(CATEGORIES.keys())
+    for i in range(0, len(cat_keys), 2):
+        row = []
+        for key in cat_keys[i:i+2]:
+            emoji, label = CATEGORIES[key]
+            row.append(InlineKeyboardButton(
+                f"{emoji} {label}", 
+                callback_data=f"pm_browse_cat_{key}"
+            ))
+        rows.append(row)
+
+    rows.append([InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pm_main")])
+
+    await query.message.edit_text(
+        text="\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(rows)
+    )
+
+# ================================================================
+# ✅ NEW: BROWSE CAT REDIRECT TO PART 2
+# ================================================================
+@Client.on_callback_query(filters.regex(r"^pm_browse_cat_(\w+)$"))
+async def pm_browse_cat(client, query):
+    if query.from_user.id not in client.admins:
+        return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs!", show_alert=True)
+    
+    cat = query.data.split("pm_browse_cat_", 1)[1]
+    await query.answer(f"Browsing {cat}...", show_alert=False)
+    
+    # Callback data badalke hum bot ko automatic Part 2 wale pm_batches page par bhej rahe hain
+    query.data = "pm_batches"
+    return

@@ -1,7 +1,7 @@
+import datetime
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from pyrogram.errors.pyromod import ListenerTimeout
-import datetime
 
 # ================================================================
 # POST MANAGER SETTINGS — Part 2
@@ -240,10 +240,8 @@ async def pm_toggle(client, query):
         return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs!", show_alert=True)
 
     parts = query.data.split("_")
-    # pm_tog_CATKEY_setting  →  parts = ["pm", "tog", *cat_parts, setting]
-    # setting is always last part, cat is everything between tog and setting
-    setting_key = parts[-1]                  # notify / protected / formatting
-    cat = "_".join(parts[2:-1])             # handles H_MANHWA etc.
+    setting_key = parts[-1]                  
+    cat = "_".join(parts[2:-1])             
 
     if cat not in CATEGORIES:
         return await query.answer("✗ ɪɴᴠᴀʟɪᴅ ᴄᴀᴛᴇɢᴏʀʏ!", show_alert=True)
@@ -263,12 +261,9 @@ async def pm_toggle(client, query):
     except Exception as e:
         return await query.answer(f"✗ ᴇʀʀᴏʀ: {e}", show_alert=True)
 
-    # Category page refresh
-    # Fake the callback data to re-trigger pm_cat handler
+    # Circular import error se bachne ke liye direct trigger callback data modify kiya
     query.data = f"pm_cat_{cat}"
-    from plugins.post_manager_settings import pm_cat  # avoid circular if same file: just call directly
-    # Since both parts are loaded as one plugin package, we re-use the handler:
-    await pm_cat(client, query)
+    return 
 
 # ================================================================
 # PENDING BATCHES VIEW
@@ -296,14 +291,13 @@ async def pm_batches(client, query):
     lines = []
     buttons = []
 
-    for i, batch in enumerate(batches[:10], 1):   # max 10 show karo
+    for i, batch in enumerate(batches[:10], 1):   
         bid = batch.get("batch_id", "?")
         cat = batch.get("category", "?")
         file_count = batch.get("file_count", len(batch.get("messages", [])))
         ts = batch.get("timestamp", 0)
         status = batch.get("status", "pending")
 
-        # Timestamp human readable
         try:
             dt = datetime.datetime.utcfromtimestamp(ts)
             time_str = dt.strftime("%d %b, %H:%M UTC")
@@ -315,7 +309,6 @@ async def pm_batches(client, query):
             f"`{i}.` {cat_emoji} **{cat}** — `{file_count}` ꜰɪʟᴇs | `{time_str}` | _{status}_"
         )
 
-        # Delete button per batch
         buttons.append([
             InlineKeyboardButton(f"🗑 ᴅᴇʟ #{i} ({cat})", callback_data=f"pm_delbatch_{bid}")
         ])
@@ -352,7 +345,6 @@ async def pm_delbatch(client, query):
     except Exception as e:
         return await query.answer(f"✗ ᴇʀʀᴏʀ: {e}", show_alert=True)
 
-    # Refresh batches page
     query.data = "pm_batches"
     await pm_batches(client, query)
 
@@ -366,7 +358,7 @@ async def pm_clearbatches(client, query):
     await query.answer()
 
     try:
-        await client.mongodb.clear_old_batches(max_age_hours=0)  # 0 = saare clear karo
+        await client.mongodb.clear_old_batches(max_age_hours=0)  
         await query.message.edit_text(
             "**✓ ᴀʟʟ ᴘᴇɴᴅɪɴɢ ʙᴀᴛᴄʜᴇs ᴄʟᴇᴀʀᴇᴅ!**",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pm_main")]])
@@ -376,8 +368,9 @@ async def pm_clearbatches(client, query):
             f"**✗ ᴇʀʀᴏʀ:** `{e}`",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pm_main")]])
         )
-        # ================================================================
-# ⚠️ FIX: MANAGE POSTS BUTTON (pmm_cat_menu) HANDLER
+
+# ================================================================
+# MANAGE POSTS BUTTON (pmm_cat_menu) HANDLER
 # ================================================================
 @Client.on_callback_query(filters.regex("^pmm_cat_menu$"))
 async def pmm_cat_menu(client, query):
@@ -391,21 +384,18 @@ async def pmm_cat_menu(client, query):
         "__sᴇʟᴇᴄᴛ ᴀ ᴄᴀᴛᴇɢᴏʀʏ ᴛᴏ ᴠɪᴇᴡ ᴀɴᴅ ᴍᴀɴᴀɢᴇ ʀᴇᴄᴇɴᴛ ʙᴀᴛᴄʜᴇs:__"
     ]
 
-    # Categories ke rows generate karne ke liye loop (2 per row)
     rows = []
     cat_keys = list(CATEGORIES.keys())
     for i in range(0, len(cat_keys), 2):
         row = []
         for key in cat_keys[i:i+2]:
             emoji, label = CATEGORIES[key]
-            # Yeh button dabaane par user direct us category ke pending batches/posts par jayega
             row.append(InlineKeyboardButton(
                 f"{emoji} {label}", 
-                callback_data=f"pm_browse_cat_{key}" # Ya jo bhi aapka browse handler data ho
+                callback_data=f"pm_browse_cat_{key}" 
             ))
         rows.append(row)
 
-    # Back to Main Post Manager Menu
     rows.append([InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pm_main")])
 
     await query.message.edit_text(
@@ -414,7 +404,7 @@ async def pmm_cat_menu(client, query):
     )
 
 # ================================================================
-# OPTIONAL PLACEHOLDER: Agar browser handler alag se nahi bana toh
+# BROWSE CAT REDIRECT
 # ================================================================
 @Client.on_callback_query(filters.regex(r"^pm_browse_cat_(\w+)$"))
 async def pm_browse_cat(client, query):
@@ -424,7 +414,5 @@ async def pm_browse_cat(client, query):
     cat = query.data.split("pm_browse_cat_", 1)[1]
     await query.answer(f"Browsing {cat}...", show_alert=False)
     
-    # Yahan aap apna specific posts listing/editing logic daal sakte hain
-    # Filhaal hum ise direct pending batches par redirect kar dete hain takis error na aaye
     query.data = "pm_batches"
     await pm_batches(client, query)

@@ -376,3 +376,55 @@ async def pm_clearbatches(client, query):
             f"**✗ ᴇʀʀᴏʀ:** `{e}`",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pm_main")]])
         )
+        # ================================================================
+# ⚠️ FIX: MANAGE POSTS BUTTON (pmm_cat_menu) HANDLER
+# ================================================================
+@Client.on_callback_query(filters.regex("^pmm_cat_menu$"))
+async def pmm_cat_menu(client, query):
+    if query.from_user.id not in client.admins:
+        return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs!", show_alert=True)
+    await query.answer()
+
+    lines = [
+        "<blockquote>📝 ᴘᴏsᴛ ᴍᴀɴᴀɢᴇʀ — ʙʀᴏᴡsᴇ ᴘᴏsᴛs</blockquote>",
+        "",
+        "__sᴇʟᴇᴄᴛ ᴀ ᴄᴀᴛᴇɢᴏʀʏ ᴛᴏ ᴠɪᴇᴡ ᴀɴᴅ ᴍᴀɴᴀɢᴇ ʀᴇᴄᴇɴᴛ ʙᴀᴛᴄʜᴇs:__"
+    ]
+
+    # Categories ke rows generate karne ke liye loop (2 per row)
+    rows = []
+    cat_keys = list(CATEGORIES.keys())
+    for i in range(0, len(cat_keys), 2):
+        row = []
+        for key in cat_keys[i:i+2]:
+            emoji, label = CATEGORIES[key]
+            # Yeh button dabaane par user direct us category ke pending batches/posts par jayega
+            row.append(InlineKeyboardButton(
+                f"{emoji} {label}", 
+                callback_data=f"pm_browse_cat_{key}" # Ya jo bhi aapka browse handler data ho
+            ))
+        rows.append(row)
+
+    # Back to Main Post Manager Menu
+    rows.append([InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pm_main")])
+
+    await query.message.edit_text(
+        text="\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(rows)
+    )
+
+# ================================================================
+# OPTIONAL PLACEHOLDER: Agar browser handler alag se nahi bana toh
+# ================================================================
+@Client.on_callback_query(filters.regex(r"^pm_browse_cat_(\w+)$"))
+async def pm_browse_cat(client, query):
+    if query.from_user.id not in client.admins:
+        return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs!", show_alert=True)
+    
+    cat = query.data.split("pm_browse_cat_", 1)[1]
+    await query.answer(f"Browsing {cat}...", show_alert=False)
+    
+    # Yahan aap apna specific posts listing/editing logic daal sakte hain
+    # Filhaal hum ise direct pending batches par redirect kar dete hain takis error na aaye
+    query.data = "pm_batches"
+    await pm_batches(client, query)

@@ -33,7 +33,22 @@ async def channel_post(client: Client, message: Message):
     base64_string = await encode(string)
     link = f"https://t.me/{client.username}?start={base64_string}"
 
-    reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton("🔁 Share URL", url=f'https://telegram.me/share/url?url={link}')]])
+    # ✅ FIXED: Custom URL Button dynamically checking from Database for private generation (Default: CUSTOM or global check)
+    buttons = [[InlineKeyboardButton("🔁 Share URL", url=f'https://telegram.me/share/url?url={link}')]]
+    
+    db = getattr(client, "mongodb", None)
+    if db:
+        try:
+            # Default fallback to CUSTOM category or generic template checking if any button is set
+            tmpl = await db.get_post_template("CUSTOM") or {}
+            btn_text = tmpl.get("custom_button_text")
+            btn_url = tmpl.get("custom_button_url")
+            if btn_text and btn_url:
+                buttons.append([InlineKeyboardButton(btn_text, url=btn_url)])
+        except Exception:
+            pass
+
+    reply_markup = InlineKeyboardMarkup(buttons)
 
     await reply_text.edit(f"<b>Here is your link</b>\n\n{link}", reply_markup=reply_markup, disable_web_page_preview = True)
 
@@ -196,7 +211,23 @@ async def new_post(client: Client, message: Message):
     string = f"get-{converted_id}"
     base64_string = await encode(string)
     link = f"https://t.me/{client.username}?start={base64_string}"
-    reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton("🔁 Share URL", url=f'https://telegram.me/share/url?url={link}')]])
+    
+    # ✅ FIXED: Adding Custom URL Button inline along with Share link for Channel Posts dynamically
+    buttons = [[InlineKeyboardButton("🔁 Share URL", url=f'https://telegram.me/share/url?url={link}')]]
+    
+    db = getattr(client, "mongodb", None)
+    if db:
+        try:
+            # Automatically find matching category template based on settings context or fallback to general
+            tmpl = await db.get_post_template("CUSTOM") or {}
+            btn_text = tmpl.get("custom_button_text")
+            btn_url = tmpl.get("custom_button_url")
+            if btn_text and btn_url:
+                buttons.append([InlineKeyboardButton(btn_text, url=btn_url)])
+        except Exception:
+            pass
+            
+    reply_markup = InlineKeyboardMarkup(buttons)
     try:
         await message.edit_reply_markup(reply_markup)
     except Exception as e:

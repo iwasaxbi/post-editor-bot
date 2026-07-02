@@ -269,9 +269,13 @@ async def pmb_setcap(client: Client, query):
 
     await query.message.edit_text(
         _style("SET CAPTION", ["❖ SEND THE NEW CAPTION TEXT NOW (60s)."]),
-        reply_markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton("✗ ᴄᴀɴᴄᴇʟ", callback_data=f"pmb_editch#{batch_id}#{cid}")]]
-        ),
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("✗ ᴄᴀɴᴄᴇʟ", callback_data=f"pmb_editch#{batch_id}#{cid}")],
+            [
+                InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pmb_backlist#{batch_id}"),
+                InlineKeyboardButton("🏠 ʜᴏᴍᴇ", callback_data=f"pmb_home#{batch_id}"),
+            ],
+        ]),
     )
     try:
         res = await client.listen(user_id=query.from_user.id, filters=filters.text, timeout=60)
@@ -289,9 +293,10 @@ async def pmb_setcap(client: Client, query):
     except ListenerTimeout:
         await query.message.edit_text(
             _style("TIMEOUT", ["❖ TRY AGAIN."]),
-            reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pmb_editch#{batch_id}#{cid}")]]
-            ),
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pmb_editch#{batch_id}#{cid}")],
+                [InlineKeyboardButton("🏠 ʜᴏᴍᴇ", callback_data=f"pmb_home#{batch_id}")],
+            ]),
         )
 
 
@@ -309,9 +314,13 @@ async def pmb_setban(client: Client, query):
 
     await query.message.edit_text(
         _style("SET BANNER", ["❖ SEND THE NEW BANNER PHOTO NOW (60s)."]),
-        reply_markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton("✗ ᴄᴀɴᴄᴇʟ", callback_data=f"pmb_editch#{batch_id}#{cid}")]]
-        ),
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("✗ ᴄᴀɴᴄᴇʟ", callback_data=f"pmb_editch#{batch_id}#{cid}")],
+            [
+                InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pmb_backlist#{batch_id}"),
+                InlineKeyboardButton("🏠 ʜᴏᴍᴇ", callback_data=f"pmb_home#{batch_id}"),
+            ],
+        ]),
     )
     try:
         res = await client.listen(user_id=query.from_user.id, filters=filters.photo, timeout=60)
@@ -329,9 +338,10 @@ async def pmb_setban(client: Client, query):
     except ListenerTimeout:
         await query.message.edit_text(
             _style("TIMEOUT", ["❖ TRY AGAIN."]),
-            reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pmb_editch#{batch_id}#{cid}")]]
-            ),
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pmb_editch#{batch_id}#{cid}")],
+                [InlineKeyboardButton("🏠 ʜᴏᴍᴇ", callback_data=f"pmb_home#{batch_id}")],
+            ]),
         )
 
 
@@ -352,9 +362,13 @@ async def pmb_setbtn(client: Client, query):
             "❖ SEND BUTTONS IN FORMAT (60s):",
             "<code>Text 1 || Link 1\nText 2 || Link 2</code>",
         ]),
-        reply_markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton("✗ ᴄᴀɴᴄᴇʟ", callback_data=f"pmb_editch#{batch_id}#{cid}")]]
-        ),
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("✗ ᴄᴀɴᴄᴇʟ", callback_data=f"pmb_editch#{batch_id}#{cid}")],
+            [
+                InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pmb_backlist#{batch_id}"),
+                InlineKeyboardButton("🏠 ʜᴏᴍᴇ", callback_data=f"pmb_home#{batch_id}"),
+            ],
+        ]),
     )
     try:
         res = await client.listen(user_id=query.from_user.id, filters=filters.text, timeout=60)
@@ -388,9 +402,10 @@ async def pmb_setbtn(client: Client, query):
     except ListenerTimeout:
         await query.message.edit_text(
             _style("TIMEOUT", ["❖ TRY AGAIN."]),
-            reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pmb_editch#{batch_id}#{cid}")]]
-            ),
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pmb_editch#{batch_id}#{cid}")],
+                [InlineKeyboardButton("🏠 ʜᴏᴍᴇ", callback_data=f"pmb_home#{batch_id}")],
+            ]),
         )
 
 
@@ -531,4 +546,15 @@ async def pm_cancel(client: Client, query):
     except Exception:
         pass
 
-    await query.message.edit_text(_style("CANCELLED", ["❖ THIS BATCH WAS DISCARDED."]))
+    await query.message.edit_text(
+        _style("CANCELLED", ["❖ THIS BATCH WAS DISCARDED."]),
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pm_dummy_home"),
+            InlineKeyboardButton("🏠 ʜᴏᴍᴇ", callback_data="pm_dummy_home"),
+        ]]),
+    )
+
+
+@Client.on_callback_query(filters.regex(r"^pm_dummy_home$"))
+async def pm_dummy_home(client: Client, query):
+    await query.answer("🏠 ᴄʟᴏsᴇᴅ", show_alert=False)

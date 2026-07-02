@@ -323,9 +323,28 @@ async def on_send_post(client: Client, cq: CallbackQuery):
     caption = _format_caption(caption_format, batch, link)
 
     post_settings = await db.get_post_settings(category) or {}
-    download_markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url=link)]
-    ])
+    
+    # 🔗 DYNAMIC REPLACEMENT: Yahan par custom database se button fetch hoga!
+    buttons = []
+    custom_btn_added = False
+    if db:
+        try:
+            db_coll = db.db["post_templates"]
+            tmpl = await db_coll.find_one({"category": category})
+            if tmpl:
+                btn_text = tmpl.get("custom_button_text")
+                btn_url = tmpl.get("custom_button_url")
+                if btn_text and btn_url:
+                    buttons.append([InlineKeyboardButton(btn_text, url=btn_url)])
+                    custom_btn_added = True
+        except Exception as e:
+            client.LOGGER(__name__, client.name).warning(f"[post_manager] Custom button check error: {e}")
+
+    # Agar database me koi button set nahi kiya hoga toh fallback karke default purana button lagayega
+    if not custom_btn_added:
+        buttons.append([InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url=link)])
+
+    download_markup = InlineKeyboardMarkup(buttons)
 
     posted_count = 0
     failed_channels = []
@@ -354,7 +373,6 @@ async def on_send_post(client: Client, cq: CallbackQuery):
             channel_message_map[str(ch_id)] = sent_msg.id
         except FloodWait as e:
             await asyncio.sleep(e.value if hasattr(e, "value") else e.x)
-            # Retrying logic if needed...
         except Exception as e:
             failed_channels.append(str(ch_id))
             client.LOGGER(__name__, client.name).warning(f"[post_manager] Post failed {ch_id}: {e}")

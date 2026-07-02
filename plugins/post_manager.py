@@ -1,7 +1,8 @@
 import asyncio
 import uuid
+import re
 from pyrogram import Client, filters
-from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, InputMediaPhoto, InputMediaVideo
+from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, InputMediaPhoto
 from pyrogram.errors import FloodWait, MessageNotModified
 from helper.helper_func import encode
 
@@ -18,8 +19,11 @@ CATEGORIES = {
 
 _pending_groups = {}
 DEBOUNCE_SECONDS = 3
+_edit_states = {}  # Active sessions track karne ke liye (For Forward Edit Mode)
 
-_edit_states = {}
+# ═══════════════════════════════════════════════════════════
+# PART 1 — AUTOMATIC BATCH DETECTION & MONITORING
+# ═══════════════════════════════════════════════════════════
 
 def _get_monitored_channels(client: Client) -> set:
     monitored = set()
@@ -166,7 +170,7 @@ async def detect_new_batch(client: Client, message: Message):
         asyncio.create_task(_finalize_batch(client, fake_group_id))
 
 # ═══════════════════════════════════════════════════════════
-# PART 2 — CATEGORY SELECT → CHANNEL SELECT → SEND → POST
+# PART 2 — NEW POSTS DISPATCH & BUTTON CLICKS HANDLING
 # ═══════════════════════════════════════════════════════════
 
 PLACEHOLDERS = ["title", "status", "episodes", "quality", "audio", "genres", "synopsis"]
@@ -199,11 +203,11 @@ def _build_channel_buttons(batch_id: str, category: str, channels: list, selecte
 def _format_caption(template: str, batch_data: dict, link: str) -> str:
     if not template:
         template = "{title}"
-    values = {key: batch_data.get(key, "") for key in PLACEHOLDERS}
+    values = {key: batch_data.get(key, "N/A") for key in PLACEHOLDERS}
     values["download_link"] = link
     try:
         return template.format(**values)
-    except (KeyError, IndexError):
+    except (KeyError, IndexError, Exception):
         result = template
         for key, val in values.items():
             result = result.replace("{" + key + "}", str(val))
@@ -392,7 +396,121 @@ async def on_send_post(client: Client, cq: CallbackQuery):
         pass
 
 # ═══════════════════════════════════════════════════════════
-# SAFE LIVE UPDATE HANDLERS (KEEPS VIEWS 100% INTACT)
+# PART 3 — FORWARD TO LIVE EDIT LOGIC (100% SAFE VIEW COUNT)
+# ═══════════════════════════════════════════════════════════
+
+@Client.on_message(filters.private & filters.forwarded)
+async def handle_forwarded_post_sync(client: Client, message: Message):
+    admin_id = message.from_user.id
+    admins = getattr(client, "admins", [])
+    
+    if admin_id not in admins:
+        return
+
+    if not message.forward_from_chat or message.forward_from_chat.type != "channel":
+        return await message.reply_text("❌ Bhai, yeh post kisi channel se forward nahi ki gayi hai. Channel ki original post forward karo!")
+
+    chat_id = message.forward_from_chat.id
+    msg_id = message.forward_from_message_id
+
+    # Temporary state cache
+    _edit_states[admin_id] = {
+        "chat_id": chat_id,
+        "msg_id": msg_id,
+        "orig_title": (message.caption or message.text or "Forwarded Post")[:40]
+    }
+
+    # Dynamic Category List markup
+    buttons = []
+    row = []
+    for key, label in CATEGORIES.items():
+        row.append(InlineKeyboardButton(label, callback_data=f"pm_fwdcat#{key}"))
+        if len(row) == 2:
+            buttons.append(row)
+            row = []
+    if row:
+        buttons.append(row)
+    buttons.append([InlineKeyboardButton("❌ ᴄᴀɴᴄᴇʟ", callback_data="pm_fwdcancel")])
+
+    text = (
+        "<blockquote>🎯 ꜰᴏʀᴡᴀʀᴅᴇᴅ ᴘᴏsᴛ ᴅᴇᴛᴇᴄᴛᴇᴅ!</blockquote>\n\n"
+        f"📢 **Channel Name:** `{message.forward_from_chat.title}`\n"
+        f"🆔 **Message ID:** `{msg_id}`\n\n"
+        "⬇️ Ab is post ko kis **Category Template** ke sath live edit/replace karna hai, wo select karo:"
+    )
+
+    await message.reply_text(text=text, reply_markup=InlineKeyboardMarkup(buttons))
+
+
+@Client.on_callback_query(filters.regex(r"^pm_fwdcat#"))
+async def on_forward_category_select(client: Client, cq: CallbackQuery):
+    category = cq.data.split("#")[1]
+    admin_id = cq.from_user.id
+    state = _edit_states.get(admin_id)
+
+    if not state:
+        return await cq.answer("✗ Session expired! Post dobara forward karo.", show_alert=True)
+
+    await cq.answer("🔄 Processing safe sync...", show_alert=False)
+    await cq.message.edit_text("<blockquote>⏳ New Template apply ho raha hai... Please wait.</blockquote>")
+
+    chat_id = state["chat_id"]
+    msg_id = state["msg_id"]
+    orig_title = state["orig_title"]
+    db = client.mongodb
+
+    try:
+        template = await db.get_post_template(category) or {}
+        banner_file_id = template.get("banner_file_id") or ""
+        caption_format = template.get("caption_format") or "{title}\n\nDownload Link: {download_link}"
+        
+        dummy_batch = {"title": orig_title, "synopsis": "Updated via Live Forward Sync"}
+        
+        buttons = []
+        custom_btn_added = False
+        tmpl = await db.db["post_templates"].find_one({"category": category})
+        if tmpl:
+            btn_text = tmpl.get("custom_button_text")
+            btn_url = tmpl.get("custom_button_url")
+            if btn_text and btn_url:
+                buttons.append([InlineKeyboardButton(btn_text, url=btn_url)])
+                custom_btn_added = True
+        
+        if not custom_btn_added:
+            buttons.append([InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url="https://t.me")])
+
+        new_markup = InlineKeyboardMarkup(buttons)
+        caption = _format_caption(caption_format, dummy_batch, btn_url if custom_btn_added else "https://t.me")
+
+        # 🛠️ ULTIMATE JUGAD: Modifying original channel post via media edit (Preserves Views!)
+        if banner_file_id:
+            await client.edit_message_media(
+                chat_id=chat_id,
+                message_id=msg_id,
+                media=InputMediaPhoto(media=banner_file_id, caption=caption),
+                reply_markup=new_markup
+            )
+        else:
+            try:
+                await client.edit_message_text(chat_id=chat_id, message_id=msg_id, text=caption, reply_markup=new_markup)
+            except MessageNotModified:
+                await client.edit_message_reply_markup(chat_id=chat_id, message_id=msg_id, reply_markup=new_markup)
+
+        _edit_states.pop(admin_id, None)
+        await cq.message.edit_text("🚀 **SUCCESS!!** Post ka Banner, Caption aur Button safely update ho gaya hai, aur **View Count 100% safe hai!**")
+
+    except Exception as e:
+        await cq.message.edit_text(f"❌ **Error:** `{str(e)}` \n\nCheck karo bot channel me admin hai ya nahi aur edit permissions enabled hain.")
+
+
+@Client.on_callback_query(filters.regex("^pm_fwdcancel$"))
+async def on_forward_cancel(client: Client, cq: CallbackQuery):
+    _edit_states.pop(cq.from_user.id, None)
+    await cq.message.edit_text("<blockquote>❌ Operation cancelled!</blockquote>")
+    await cq.answer()
+
+# ═══════════════════════════════════════════════════════════
+# PART 4 — DATABASE BROWSE BACKUP (IF EVER NEEDED)
 # ═══════════════════════════════════════════════════════════
 
 @Client.on_callback_query(filters.regex("^pmm_cat_menu$"))
@@ -403,124 +521,90 @@ async def pmm_cat_menu(client: Client, cq: CallbackQuery):
         "",
         "__sᴇʟᴇᴄᴛ ᴀ ᴄᴀᴛᴇɢᴏʀʏ ᴛᴏ ʙʀᴏᴡsᴇ ʀᴇᴄᴇɴᴛ ʙᴀᴛᴄʜᴇs:__"
     ]
-
     rows = []
     cat_keys = list(CATEGORIES.keys())
     for i in range(0, len(cat_keys), 2):
         row = []
         for key in cat_keys[i:i+2]:
-            label = CATEGORIES[key]
-            row.append(InlineKeyboardButton(label, callback_data=f"pm_browse_cat_{key}"))
+            row.append(InlineKeyboardButton(CATEGORIES[key], callback_data=f"pm_browse_cat_{key}"))
         rows.append(row)
-
     rows.append([InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pm_main")])
-
-    await cq.message.edit_text(
-        text="\n".join(lines),
-        reply_markup=InlineKeyboardMarkup(rows)
-    )
+    await cq.message.edit_text(text="\n".join(lines), reply_markup=InlineKeyboardMarkup(rows))
 
 @Client.on_callback_query(filters.regex(r"^pm_browse_cat_(\w+)$"))
 async def pm_browse_cat(client: Client, cq: CallbackQuery):
     cat = cq.data.split("pm_browse_cat_", 1)[1]
-    await cq.answer("⏳ Fetching from DB...")
-    
+    await cq.answer()
     db = client.mongodb
     batches = []
     if db:
         try:
             cursor = db.db["recent_batches"].find({"category": cat, "status": "posted"}).sort("_id", -1).limit(10)
             batches = await cursor.to_list(length=10)
-        except Exception as e:
-            print(f"Error fetching batches: {e}")
+        except Exception: pass
 
     lines = [
         f"<blockquote>📂 ᴄᴀᴛᴇɢᴏʀʏ: {CATEGORIES.get(cat, cat)}</blockquote>",
         "",
         "__Recent 10 posted batches list:__" if batches else "⚠️ __Is category me koi posted batch nahi mila!__"
     ]
-
     buttons = []
     for b in batches:
         b_id = b.get("batch_id")
-        title = b.get("title") or f"Batch #{b_id} ({b.get('file_count')} files)"
+        title = b.get("title") or f"Batch #{b_id}"
         buttons.append([InlineKeyboardButton(f"📦 {title[:35]}", callback_data=f"pm_view_p_#{b_id}")])
-
     buttons.append([InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pmm_cat_menu")])
-
-    await cq.message.edit_text(
-        text="\n".join(lines),
-        reply_markup=InlineKeyboardMarkup(buttons)
-    )
+    await cq.message.edit_text(text="\n".join(lines), reply_markup=InlineKeyboardMarkup(buttons))
 
 @Client.on_callback_query(filters.regex(r"^pm_view_p_#(\w+)$"))
 async def pm_view_posted_batch(client: Client, cq: CallbackQuery):
     batch_id = cq.data.split("pm_view_p_#")[1]
     await cq.answer()
-    
     db = client.mongodb
     batch = await db.db["recent_batches"].find_one({"batch_id": batch_id})
-    if not batch:
-        return await cq.answer("✗ Batch data not found!", show_alert=True)
+    if not batch: return await cq.answer("✗ Batch data not found!", show_alert=True)
 
     lines = [
         "<blockquote>⚙️ ᴍᴀɴᴀɢᴇ ᴘᴏsᴛᴇᴅ ʙᴀᴛᴄʜ</blockquote>",
         "",
         f"🆔 **Batch ID:** `{batch_id}`",
         f"📂 **Category:** `{CATEGORIES.get(batch.get('category'), 'Unknown')}`",
-        f"📦 **Total Files:** `{batch.get('file_count')}`",
-        f"🔗 **Bot Link:** [Click Here]({batch.get('link')})",
         "",
-        "🔒 __Safe Update: Click below to update Banner, Caption & Buttons WITHOUT losing your View Counts!__"
+        "🔒 __Safe Update: Click below to sync DB templates without losing view counts.__"
     ]
-
     buttons = [
         [InlineKeyboardButton("🔄 SAFE SYNC (KEEPS VIEWS INTACT)", callback_data=f"pm_full_sync_#{batch_id}")],
         [InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pm_browse_cat_{batch.get('category')}")]
     ]
-
-    await cq.message.edit_text(
-        text="\n".join(lines),
-        reply_markup=InlineKeyboardMarkup(buttons),
-        disable_web_page_preview=True
-    )
+    await cq.message.edit_text(text="\n".join(lines), reply_markup=InlineKeyboardMarkup(buttons), disable_web_page_preview=True)
 
 @Client.on_callback_query(filters.regex(r"^pm_full_sync_#(\w+)$"))
 async def pm_full_sync_handler(client: Client, cq: CallbackQuery):
     batch_id = cq.data.split("pm_full_sync_#")[1]
     db = client.mongodb
     batch = await db.db["recent_batches"].find_one({"batch_id": batch_id})
-    if not batch:
-        return await cq.answer("✗ Batch not found!", show_alert=True)
+    if not batch: return await cq.answer("✗ Batch not found!", show_alert=True)
 
     category = batch.get("category")
     posted_map = await db.db["posted_message_ids"].find_one({"batch_id": batch_id}) or {}
     msg_ids_map = posted_map.get("channel_message_map", {})
 
-    if not msg_ids_map:
-        return await cq.answer("⚠️ No active channel post records found!", show_alert=True)
+    if not msg_ids_map: return await cq.answer("⚠️ No active channel post records found!", show_alert=True)
 
     await cq.answer("🔄 Updating posts safely...", show_alert=False)
-
-    # Fetch updated templates from database
     template = await db.get_post_template(category) or {}
     banner_file_id = template.get("banner_file_id") or ""
     caption_format = template.get("caption_format") or "{title}\n\n{synopsis}"
     caption = _format_caption(caption_format, batch, batch.get("link"))
 
-    # Fetch updated button links
     buttons = []
     custom_btn_added = False
     try:
         tmpl = await db.db["post_templates"].find_one({"category": category})
-        if tmpl:
-            btn_text = tmpl.get("custom_button_text")
-            btn_url = tmpl.get("custom_button_url")
-            if btn_text and btn_url:
-                buttons.append([InlineKeyboardButton(btn_text, url=btn_url)])
-                custom_btn_added = True
-    except Exception:
-        pass
+        if tmpl and tmpl.get("custom_button_text") and tmpl.get("custom_button_url"):
+            buttons.append([InlineKeyboardButton(tmpl["custom_button_text"], url=tmpl["custom_button_url"])])
+            custom_btn_added = True
+    except Exception: pass
 
     if not custom_btn_added:
         buttons.append([InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url=batch.get("link"))])
@@ -529,34 +613,20 @@ async def pm_full_sync_handler(client: Client, cq: CallbackQuery):
     success_count = 0
 
     for ch_id_str, msg_id in list(msg_ids_map.items()):
-        ch_id = int(ch_id_str)
         try:
             if banner_file_id:
-                # 🛠️ ULTIMATE JUGAD: Direct media edit text + photo change safely (Keeps views intact!)
                 await client.edit_message_media(
-                    chat_id=ch_id,
-                    message_id=int(msg_id),
+                    chat_id=int(ch_id_str), message_id=int(msg_id),
                     media=InputMediaPhoto(media=banner_file_id, caption=caption),
                     reply_markup=new_markup
                 )
                 success_count += 1
             else:
-                # Agar post sirf text message thi
                 try:
-                    await client.edit_message_text(
-                        chat_id=ch_id,
-                        message_id=int(msg_id),
-                        text=caption,
-                        reply_markup=new_markup
-                    )
+                    await client.edit_message_text(chat_id=int(ch_id_str), message_id=int(msg_id), text=caption, reply_markup=new_markup)
                 except MessageNotModified:
-                    await client.edit_message_reply_markup(
-                        chat_id=ch_id,
-                        message_id=int(msg_id),
-                        reply_markup=new_markup
-                    )
+                    await client.edit_message_reply_markup(chat_id=int(ch_id_str), message_id=int(msg_id), reply_markup=new_markup)
                 success_count += 1
-        except Exception as e:
-            print(f"Error syncing to channel {ch_id_str}: {e}")
+        except Exception: pass
 
     await cq.answer(f"🚀 Safe Sync Complete! {success_count} posts updated (Views Safe).", show_alert=True)

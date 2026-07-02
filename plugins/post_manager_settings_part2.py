@@ -1,3 +1,4 @@
+import re
 import datetime
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
@@ -455,7 +456,14 @@ async def pm_browse_cat(client, query):
     rows = []
     for ch in channels:
         cid = ch.get("channel_id", "?")
-        cname = ch.get("name", str(cid))
+        cname = ch.get("name") or ""
+        # Agar DB mein naam save nahi hai ya sirf ID save hai, toh live fetch karo
+        if not cname or cname == str(cid):
+            try:
+                chat_obj = await client.get_chat(cid)
+                cname = chat_obj.title or str(cid)
+            except Exception:
+                cname = str(cid)
         rows.append([InlineKeyboardButton(f"📡 {cname}", callback_data=f"pm_pickch_{cat}_{cid}")])
 
     rows.append([InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pmm_cat_menu")])
@@ -477,20 +485,35 @@ async def pm_pickch(client, query):
         return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs!", show_alert=True)
     await query.answer()
 
-    cat = query.match.group(1)
-    channel_id = query.match.group(2)
+    # CRITICAL FIX: is pyrogram build mein CallbackQuery.match attribute exist nahi karta
+    # (jaisa error tha: 'CallbackQuery' object has no attribute 'match').
+    # Isliye query.data ko manually re.match se parse karo, baaki file ki tarah.
+    m = re.match(r"^pm_pickch_(\w+)_(-?\d+)$", query.data)
+    if not m:
+        return await query.answer("✗ ɪɴᴠᴀʟɪᴅ ᴅᴀᴛᴀ!", show_alert=True)
+
+    cat = m.group(1)
+    channel_id = m.group(2)
 
     if cat not in CATEGORIES:
         return await query.answer("✗ ɪɴᴠᴀʟɪᴅ ᴄᴀᴛᴇɢᴏʀʏ!", show_alert=True)
 
-    channel_name = channel_id
+    channel_name = None
     try:
         channels = await client.mongodb.get_category_channels(cat) or []
         match = next((c for c in channels if str(c.get("channel_id")) == channel_id), None)
         if match:
-            channel_name = match.get("name", channel_id)
+            channel_name = match.get("name")
     except Exception:
         pass
+
+    # Yahan bhi ID kabhi na dikhe — agar DB mein naam nahi mila toh live fetch karo
+    if not channel_name or channel_name == channel_id:
+        try:
+            chat_obj = await client.get_chat(int(channel_id))
+            channel_name = chat_obj.title or channel_id
+        except Exception:
+            channel_name = channel_id
 
     await query.message.edit_text(
         f"<blockquote>📤 ᴇᴅɪᴛ ᴘᴏsᴛ — {channel_name}</blockquote>\n\n"

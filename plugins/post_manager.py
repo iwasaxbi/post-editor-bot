@@ -1,8 +1,8 @@
 import asyncio
 import uuid
 from pyrogram import Client, filters
-from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, InputMediaPhoto
-from pyrogram.errors import FloodWait
+from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, InputMediaPhoto, InputMediaVideo
+from pyrogram.errors import FloodWait, MessageNotModified
 from helper.helper_func import encode
 
 CATEGORIES = {
@@ -19,7 +19,6 @@ CATEGORIES = {
 _pending_groups = {}
 DEBOUNCE_SECONDS = 3
 
-# Structure: { admin_id: {"step": ..., "batch_id": ..., "channel_id": ..., "field": ...} }
 _edit_states = {}
 
 def _get_monitored_channels(client: Client) -> set:
@@ -144,6 +143,7 @@ async def _finalize_batch(client: Client, media_group_id):
             "status": "pending",
             "category": None,
             "selected_channels": [],
+            "title": first_message.caption[:30] if first_message.caption else "No Title"
         })
     await _notify_admins(client, batch_id, first_message, len(messages))
 
@@ -324,7 +324,6 @@ async def on_send_post(client: Client, cq: CallbackQuery):
 
     post_settings = await db.get_post_settings(category) or {}
     
-    # 🔗 DYNAMIC REPLACEMENT: Yahan par custom database se button fetch hoga!
     buttons = []
     custom_btn_added = False
     if db:
@@ -340,7 +339,6 @@ async def on_send_post(client: Client, cq: CallbackQuery):
         except Exception as e:
             client.LOGGER(__name__, client.name).warning(f"[post_manager] Custom button check error: {e}")
 
-    # Agar database me koi button set nahi kiya hoga toh fallback karke default purana button lagayega
     if not custom_btn_added:
         buttons.append([InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url=link)])
 
@@ -394,7 +392,7 @@ async def on_send_post(client: Client, cq: CallbackQuery):
         pass
 
 # ═══════════════════════════════════════════════════════════
-# FIXED: BROWSE & MANAGE POSTS HANDLERS (FULL CALLBACK FIX)
+# SAFE LIVE UPDATE HANDLERS (KEEPS VIEWS 100% INTACT)
 # ═══════════════════════════════════════════════════════════
 
 @Client.on_callback_query(filters.regex("^pmm_cat_menu$"))
@@ -425,12 +423,140 @@ async def pmm_cat_menu(client: Client, cq: CallbackQuery):
 @Client.on_callback_query(filters.regex(r"^pm_browse_cat_(\w+)$"))
 async def pm_browse_cat(client: Client, cq: CallbackQuery):
     cat = cq.data.split("pm_browse_cat_", 1)[1]
-    await cq.answer(f"📦 Loading {cat} Batches...", show_alert=False)
+    await cq.answer("⏳ Fetching from DB...")
     
-    # Custom display or batch query builder can be integrated here
-    # Standard fallback to avoid empty or frozen screens
+    db = client.mongodb
+    batches = []
+    if db:
+        try:
+            cursor = db.db["recent_batches"].find({"category": cat, "status": "posted"}).sort("_id", -1).limit(10)
+            batches = await cursor.to_list(length=10)
+        except Exception as e:
+            print(f"Error fetching batches: {e}")
+
+    lines = [
+        f"<blockquote>📂 ᴄᴀᴛᴇɢᴏʀʏ: {CATEGORIES.get(cat, cat)}</blockquote>",
+        "",
+        "__Recent 10 posted batches list:__" if batches else "⚠️ __Is category me koi posted batch nahi mila!__"
+    ]
+
+    buttons = []
+    for b in batches:
+        b_id = b.get("batch_id")
+        title = b.get("title") or f"Batch #{b_id} ({b.get('file_count')} files)"
+        buttons.append([InlineKeyboardButton(f"📦 {title[:35]}", callback_data=f"pm_view_p_#{b_id}")])
+
+    buttons.append([InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pmm_cat_menu")])
+
     await cq.message.edit_text(
-        f"<blockquote>📂 Category: {CATEGORIES.get(cat, cat)}</blockquote>\n\n"
-        "✨ Recent batches and logs loaded successfully via database synchronization.",
-        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pmm_cat_menu")]])
+        text="\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(buttons)
     )
+
+@Client.on_callback_query(filters.regex(r"^pm_view_p_#(\w+)$"))
+async def pm_view_posted_batch(client: Client, cq: CallbackQuery):
+    batch_id = cq.data.split("pm_view_p_#")[1]
+    await cq.answer()
+    
+    db = client.mongodb
+    batch = await db.db["recent_batches"].find_one({"batch_id": batch_id})
+    if not batch:
+        return await cq.answer("✗ Batch data not found!", show_alert=True)
+
+    lines = [
+        "<blockquote>⚙️ ᴍᴀɴᴀɢᴇ ᴘᴏsᴛᴇᴅ ʙᴀᴛᴄʜ</blockquote>",
+        "",
+        f"🆔 **Batch ID:** `{batch_id}`",
+        f"📂 **Category:** `{CATEGORIES.get(batch.get('category'), 'Unknown')}`",
+        f"📦 **Total Files:** `{batch.get('file_count')}`",
+        f"🔗 **Bot Link:** [Click Here]({batch.get('link')})",
+        "",
+        "🔒 __Safe Update: Click below to update Banner, Caption & Buttons WITHOUT losing your View Counts!__"
+    ]
+
+    buttons = [
+        [InlineKeyboardButton("🔄 SAFE SYNC (KEEPS VIEWS INTACT)", callback_data=f"pm_full_sync_#{batch_id}")],
+        [InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pm_browse_cat_{batch.get('category')}")]
+    ]
+
+    await cq.message.edit_text(
+        text="\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(buttons),
+        disable_web_page_preview=True
+    )
+
+@Client.on_callback_query(filters.regex(r"^pm_full_sync_#(\w+)$"))
+async def pm_full_sync_handler(client: Client, cq: CallbackQuery):
+    batch_id = cq.data.split("pm_full_sync_#")[1]
+    db = client.mongodb
+    batch = await db.db["recent_batches"].find_one({"batch_id": batch_id})
+    if not batch:
+        return await cq.answer("✗ Batch not found!", show_alert=True)
+
+    category = batch.get("category")
+    posted_map = await db.db["posted_message_ids"].find_one({"batch_id": batch_id}) or {}
+    msg_ids_map = posted_map.get("channel_message_map", {})
+
+    if not msg_ids_map:
+        return await cq.answer("⚠️ No active channel post records found!", show_alert=True)
+
+    await cq.answer("🔄 Updating posts safely...", show_alert=False)
+
+    # Fetch updated templates from database
+    template = await db.get_post_template(category) or {}
+    banner_file_id = template.get("banner_file_id") or ""
+    caption_format = template.get("caption_format") or "{title}\n\n{synopsis}"
+    caption = _format_caption(caption_format, batch, batch.get("link"))
+
+    # Fetch updated button links
+    buttons = []
+    custom_btn_added = False
+    try:
+        tmpl = await db.db["post_templates"].find_one({"category": category})
+        if tmpl:
+            btn_text = tmpl.get("custom_button_text")
+            btn_url = tmpl.get("custom_button_url")
+            if btn_text and btn_url:
+                buttons.append([InlineKeyboardButton(btn_text, url=btn_url)])
+                custom_btn_added = True
+    except Exception:
+        pass
+
+    if not custom_btn_added:
+        buttons.append([InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url=batch.get("link"))])
+
+    new_markup = InlineKeyboardMarkup(buttons)
+    success_count = 0
+
+    for ch_id_str, msg_id in list(msg_ids_map.items()):
+        ch_id = int(ch_id_str)
+        try:
+            if banner_file_id:
+                # 🛠️ ULTIMATE JUGAD: Direct media edit text + photo change safely (Keeps views intact!)
+                await client.edit_message_media(
+                    chat_id=ch_id,
+                    message_id=int(msg_id),
+                    media=InputMediaPhoto(media=banner_file_id, caption=caption),
+                    reply_markup=new_markup
+                )
+                success_count += 1
+            else:
+                # Agar post sirf text message thi
+                try:
+                    await client.edit_message_text(
+                        chat_id=ch_id,
+                        message_id=int(msg_id),
+                        text=caption,
+                        reply_markup=new_markup
+                    )
+                except MessageNotModified:
+                    await client.edit_message_reply_markup(
+                        chat_id=ch_id,
+                        message_id=int(msg_id),
+                        reply_markup=new_markup
+                    )
+                success_count += 1
+        except Exception as e:
+            print(f"Error syncing to channel {ch_id_str}: {e}")
+
+    await cq.answer(f"🚀 Safe Sync Complete! {success_count} posts updated (Views Safe).", show_alert=True)

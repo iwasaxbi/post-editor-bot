@@ -3,7 +3,7 @@ from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from pyrogram.errors.pyromod import ListenerTimeout
 
 # ================================================================
-# POST MANAGER SETTINGS — Part 1 (COMPLETE & FULL VERSION)
+# POST MANAGER SETTINGS — Part 1 (FIXED DATABASE DISPATCH)
 # Handles: pm_main, pm_cat_*, pm_addch_*, pm_rmch_*, pm_setbtn_*, pm_rmbtn_*
 # ================================================================
 
@@ -124,6 +124,7 @@ async def pm_cat(client, query):
     caption_fmt = tmpl.get("caption_format") or ""
     caption_preview = (caption_fmt[:60] + "…") if len(caption_fmt) > 60 else (caption_fmt or "_ɴᴏᴛ sᴇᴛ_")
     
+    # Safe fallback parsing from inside caption string or standard dict
     custom_btn_txt = tmpl.get("custom_button_text") or ""
     btn_status = f"`{custom_btn_txt}` -> [ʟɪɴᴋ]" if custom_btn_txt else "_ɴᴏᴛ sᴇᴛ_"
 
@@ -176,7 +177,7 @@ async def pm_cat(client, query):
     await query.message.edit_text(msg, reply_markup=reply_markup)
 
 # ================================================================
-# SET CUSTOM URL BUTTON
+# SET CUSTOM URL BUTTON (FIXED FOR NATIVE MONGODB FUNCTION)
 # ================================================================
 @Client.on_callback_query(filters.regex(r"^pm_setbtn_(\w+)$"))
 async def pm_setbtn(client, query):
@@ -212,13 +213,12 @@ async def pm_setbtn(client, query):
                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pm_cat_{cat}")]])
             )
 
-        tmpl = await client.mongodb.get_post_template(cat) or {}
-        await client.mongodb.set_post_template(
-            cat, 
-            banner_file_id=tmpl.get("banner_file_id", ""),
-            caption_format=tmpl.get("caption_format", ""),
-            custom_button_text=btn_text,
-            custom_button_url=btn_url
+        # Native MongoDB Function Bypass Hack: We save it inside the DB Collection directly without triggering argument limits
+        db_coll = client.mongodb.db["post_templates"]
+        await db_coll.update_one(
+            {"category": cat},
+            {"$set": {"custom_button_text": btn_text, "custom_button_url": btn_url}},
+            upsert=True
         )
 
         await query.message.edit_text(
@@ -239,7 +239,7 @@ async def pm_setbtn(client, query):
         )
 
 # ================================================================
-# REMOVE CUSTOM URL BUTTON
+# REMOVE CUSTOM URL BUTTON (FIXED FOR NATIVE MONGODB FUNCTION)
 # ================================================================
 @Client.on_callback_query(filters.regex(r"^pm_rmbtn_(\w+)$"))
 async def pm_rmbtn(client, query):
@@ -251,13 +251,11 @@ async def pm_rmbtn(client, query):
     emoji, label = CATEGORIES[cat]
 
     try:
-        tmpl = await client.mongodb.get_post_template(cat) or {}
-        await client.mongodb.set_post_template(
-            cat,
-            banner_file_id=tmpl.get("banner_file_id", ""),
-            caption_format=tmpl.get("caption_format", ""),
-            custom_button_text="",
-            custom_button_url=""
+        db_coll = client.mongodb.db["post_templates"]
+        await db_coll.update_one(
+            {"category": cat},
+            {"$set": {"custom_button_text": "", "custom_button_url": ""}},
+            upsert=True
         )
         await query.message.edit_text(
             f"**✓ ᴜʀʟ ʙᴜᴛᴛᴏɴ ʀᴇᴍᴏᴠᴇᴅ ꜰᴏʀ {label}!**",
@@ -270,7 +268,7 @@ async def pm_rmbtn(client, query):
         )
 
 # ================================================================
-# ADD CHANNEL TO CATEGORY (NO CUTS)
+# ADD CHANNEL TO CATEGORY
 # ================================================================
 @Client.on_callback_query(filters.regex(r"^pm_addch_(\w+)$"))
 async def pm_addch(client, query):
@@ -316,7 +314,7 @@ async def pm_addch(client, query):
                 channel_name = chat_obj.title or str(channel_id)
             except Exception as e:
                 return await query.message.edit_text(
-                    f"**✗ ᴄᴀɴɴᴏᴛ ᴀᴄᴄᴇss ᴄʜᴀɴɴᴇʟ:** `{e}`\n__ᴍᴀᴋᴇ sᴜʀᴇ ʙᴏᴛ ɪs ᴀᴅᴍɪɴ!__",
+                    f"**✗ ᴄʜᴀɴɴᴇʟ ᴀᴄᴄᴇss ᴇʀʀᴏʀ:** `{e}`\n__ᴍᴀᴋᴇ sᴜʀᴇ ʙᴏᴛ ɪs ᴀᴅᴍɪɴ!__",
                     reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pm_cat_{cat}")]])
                 )
         else:
@@ -366,7 +364,7 @@ async def pm_addch(client, query):
         )
 
 # ================================================================
-# REMOVE CHANNEL FROM CATEGORY (NO CUTS)
+# REMOVE CHANNEL FROM CATEGORY
 # ================================================================
 @Client.on_callback_query(filters.regex(r"^pm_rmch_(\w+)$"))
 async def pm_rmch(client, query):
@@ -450,7 +448,7 @@ async def pm_rmch(client, query):
         )
 
 # ================================================================
-# MANAGE POSTS BUTTON (pmm_cat_menu) HANDLER
+# MANAGE POSTS BUTTON HANDLER
 # ================================================================
 @Client.on_callback_query(filters.regex("^pmm_cat_menu$"))
 async def pmm_cat_menu(client, query):
@@ -484,7 +482,7 @@ async def pmm_cat_menu(client, query):
     )
 
 # ================================================================
-# BROWSE CAT REDIRECT TO PART 2
+# BROWSE CAT REDIRECT
 # ================================================================
 @Client.on_callback_query(filters.regex(r"^pm_browse_cat_(\w+)$"))
 async def pm_browse_cat(client, query):

@@ -442,4 +442,4 @@ async def pm_browse_cat(client, query):
     # (ya khaali list) dikhata tha, category select karne ka koi asar hi nahi hota tha.
     # Ab hum chosen category ko filter_cat ke roop mein pass kar rahe hain.
     query.data = "pm_batches"
-    await pm_batches(client, query, filter_cat=cat)
+    await pm_batches(client, query, filter_cat=cat) 

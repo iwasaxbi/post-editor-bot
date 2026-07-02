@@ -49,7 +49,7 @@ def _build_panel_text(b: dict) -> str:
     if custom_btns:
         btn_status = ", ".join(btn.get("text", "?") for btn in custom_btns)
     else:
-        btn_status = "ɴᴏɴᴇ (ᴅᴇꜰᴀᴜʟᴛ ᴅᴏᴡɴʟᴏᴀᴅ ʙᴛɴ ᴡɪʟʟ ʙᴇ ᴜsᴇᴅ)"
+        btn_status = "ɴᴏɴᴇ sᴇᴛ (ɴᴏ ʙᴜᴛᴛᴏɴ ᴡɪʟʟ ʙᴇ sʜᴏᴡɴ)"
 
     return (
         "<blockquote>⚙️ ᴍᴀɴᴀɢᴇ ᴘᴏsᴛᴇᴅ ᴍᴇssᴀɢᴇ</blockquote>\n\n"
@@ -322,14 +322,17 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
         banner = data["custom_banner"]
         custom_btns = data.get("custom_buttons", [])
 
-        buttons = []
+        # CRITICAL CHANGE: pehle agar koi custom button set nahi tha, to
+        # code zabardasti ek default "📥 ᴅᴏᴡɴʟᴏᴀᴅ" button laga deta tha —
+        # chahe admin ne koi button set hi na kiya ho. Ab agar koi custom
+        # button nahi hai, to markup=None rahega (koi button hi nahi
+        # dikhega), admin ki marzi respect hogi. Ye Pyrogram mein safe hai —
+        # reply_markup=None ka matlab "koi inline keyboard nahi".
         if custom_btns:
-            for btn in custom_btns:
-                buttons.append([InlineKeyboardButton(btn["text"], url=btn["url"])])
+            buttons = [[InlineKeyboardButton(btn["text"], url=btn["url"])] for btn in custom_btns]
+            markup = InlineKeyboardMarkup(buttons)
         else:
-            buttons.append([InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url=data.get("link"))])
-
-        markup = InlineKeyboardMarkup(buttons)
+            markup = None
 
         try:
             if banner:

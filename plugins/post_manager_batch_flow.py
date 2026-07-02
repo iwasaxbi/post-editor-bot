@@ -27,6 +27,37 @@ def _style(title: str, body_lines: list) -> str:
     return text
 
 
+def _parse_button_line(line: str):
+    """
+    User-friendly button-line parser. Accepts, in order of preference:
+      1. "Text || Link"
+      2. "Text | Link"
+      3. "Text - Link"   (dash, spaced out, not part of a URL)
+      4. "Text Link"     (just a space — last http(s) word in the line is the link,
+                          everything before it is the button text)
+    Returns {"text": ..., "url": ...} or None if no valid link found.
+    """
+    line = line.strip()
+    if not line:
+        return None
+
+    url_match = re.search(r"(https?://\S+)", line)
+    if not url_match:
+        return None
+    url = url_match.group(1).strip()
+
+    # Everything except the URL itself becomes the candidate text
+    text_part = (line[:url_match.start()] + line[url_match.end():]).strip()
+
+    # Strip common separators left dangling at the edges: ||, |, -, :
+    text_part = re.sub(r"^[\|\-:–—\s]+|[\|\-:–—\s]+$", "", text_part).strip()
+
+    if not text_part:
+        text_part = "🔗 ᴏᴘᴇɴ ʟɪɴᴋ"  # fallback label if user sent only a link
+
+    return {"text": text_part, "url": url}
+
+
 async def _get_batch_or_error(client: Client, query, batch_id: str):
     batch = await client.mongodb.get_recent_batch(batch_id)
     if not batch:
@@ -359,8 +390,12 @@ async def pmb_setbtn(client: Client, query):
 
     await query.message.edit_text(
         _style("SET BUTTONS", [
-            "❖ SEND BUTTONS IN FORMAT (60s):",
-            "<code>Text 1 || Link 1\nText 2 || Link 2</code>",
+            "❖ SEND YOUR BUTTON(S) — ANY OF THESE WORK:",
+            "<code>Click Here || https://t.me/link</code>",
+            "<code>Click Here - https://t.me/link</code>",
+            "<code>Click Here https://t.me/link</code>",
+            "",
+            "❖ ONE BUTTON PER LINE — MULTIPLE LINES = MULTIPLE BUTTONS.",
         ]),
         reply_markup=InlineKeyboardMarkup([
             [InlineKeyboardButton("✗ ᴄᴀɴᴄᴇʟ", callback_data=f"pmb_editch#{batch_id}#{cid}")],
@@ -375,19 +410,21 @@ async def pmb_setbtn(client: Client, query):
         lines = [l for l in res.text.split("\n") if l.strip()]
         buttons = []
         for line in lines:
-            sep = "||" if "||" in line else ("|" if "|" in line else None)
-            if not sep:
-                continue
-            txt, url = [i.strip() for i in line.split(sep, 1)]
-            if txt and url.startswith(("http://", "https://")):
-                buttons.append({"text": txt, "url": url})
+            btn = _parse_button_line(line)
+            if btn:
+                buttons.append(btn)
 
         if not buttons:
             return await query.message.edit_text(
-                _style("INVALID FORMAT", ["❖ NO VALID BUTTONS PARSED.", "❖ PREVIOUS BUTTONS UNTOUCHED."]),
-                reply_markup=InlineKeyboardMarkup(
-                    [[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pmb_editch#{batch_id}#{cid}")]]
-                ),
+                _style("INVALID FORMAT", [
+                    "❖ COULDN'T FIND A VALID LINK IN YOUR MESSAGE.",
+                    "❖ MAKE SURE THE LINE HAS A TEXT AND A http(s):// LINK.",
+                    "❖ PREVIOUS BUTTONS UNTOUCHED.",
+                ]),
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pmb_editch#{batch_id}#{cid}")],
+                    [InlineKeyboardButton("🏠 ʜᴏᴍᴇ", callback_data=f"pmb_home#{batch_id}")],
+                ]),
             )
 
         batch = await _get_batch_or_error(client, query, batch_id)

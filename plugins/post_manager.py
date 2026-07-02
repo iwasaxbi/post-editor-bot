@@ -1,4 +1,5 @@
 import asyncio
+import re
 import uuid
 from datetime import datetime
 from pyrogram import Client, filters
@@ -75,10 +76,22 @@ async def _safe_get_db(client: Client):
 # PART 2 — MESSAGE INCOMING & FORWARD ROUTER
 # ═══════════════════════════════════════════════════════════
 
-@Client.on_message(filters.private & (filters.forwarded or filters.incoming), group=-100)
+# CRITICAL FIX: pehle yahan Python ka "or" tha (filters.forwarded or filters.incoming)
+# jo galat tha — Python ka "or" filter objects pe short-circuit ho jaata hai aur
+# sirf filters.forwarded hi effectively use hota tha, filters.incoming silently
+# ignore ho jaata tha. Pyrogram mein filters combine karne ke liye "|" operator
+# chahiye, Python ka "or" nahi.
+@Client.on_message(filters.private & (filters.forwarded | filters.incoming), group=-100)
 async def handle_direct_forward(client: Client, message: Message):
     admins = getattr(client, "admins", [])
-    if message.from_user.id not in admins: return
+
+    # DEBUG LOG: taaki agle baar turant pata chale forward detect hua ya
+    # admin-check pe hi silently ruk gaya (pehle yahan koi log hi nahi tha)
+    print(f"[post_manager] message received from user_id={message.from_user.id} | admins={admins}")
+
+    if message.from_user.id not in admins:
+        print(f"[post_manager] IGNORED — user_id={message.from_user.id} is NOT in admins list")
+        return
 
     chat_id, msg_id = None, None
     
@@ -93,6 +106,8 @@ async def handle_direct_forward(client: Client, message: Message):
                 msg_id = int(parts[-1].split("?")[0])
                 if chat_id.isdigit(): chat_id = int(f"-100{chat_id}")
             except: pass
+
+    print(f"[post_manager] extracted chat_id={chat_id} msg_id={msg_id} forward_from_chat={message.forward_from_chat}")
 
     if not chat_id or not msg_id:
         if message.text and message.text.startswith("/"): return
@@ -193,9 +208,15 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
     # CRITICAL FIX 1: Answer instantly BEFORE doing any DB task to kill browsing bar
     try: await cq.answer()
     except: pass
-    
-    action = cq.match.group(1)
-    target_msg_id = cq.match.group(2)
+
+    # CRITICAL FIX: is pyrogram build mein CallbackQuery.match attribute exist
+    # nahi karta (AttributeError: 'CallbackQuery' object has no attribute 'match').
+    # Isliye query.data ko manually re.match se parse karo.
+    m = re.match(r"^inst_(\w+)_(.+)$", cq.data)
+    if not m:
+        return
+    action = m.group(1)
+    target_msg_id = m.group(2)
     admin_id = cq.from_user.id
     
     if action == "sync":
@@ -276,8 +297,12 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
 async def on_input_cancel(client: Client, cq: CallbackQuery):
     try: await cq.answer()
     except: pass
-    
-    target_msg_id = cq.match.group(1)
+
+    # CRITICAL FIX: cq.match yahan bhi exist nahi karta — re.match se parse karo
+    m = re.match(r"^inst_cancel_(.+)$", cq.data)
+    if not m:
+        return
+    target_msg_id = m.group(1)
     _edit_states.pop(cq.from_user.id, None)
     
     db = await _safe_get_db(client)

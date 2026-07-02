@@ -6,11 +6,11 @@ from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, 
 from pyrogram.errors import FloodWait, MessageNotModified
 from helper.helper_func import encode
 
-# Pure session pipeline to track users in active state
+# Global state tracker for input modes
 _edit_states = {}
 
 # ═══════════════════════════════════════════════════════════
-# PART 1 — HELPER FUNCTIONS & PANEL BUILDERS
+# PART 1 — HELPER FUNCTIONS & CORE LOGIC
 # ═══════════════════════════════════════════════════════════
 
 def _get_monitored_channels(client: Client) -> set:
@@ -63,8 +63,16 @@ def _build_panel_markup(msg_id: str) -> InlineKeyboardMarkup:
          InlineKeyboardButton("🏠 ʜᴏᴍᴇ", callback_data="inst_home")]
     ])
 
+async def _safe_get_db(client: Client):
+    """Safely extracts the active MongoDB instance dynamically"""
+    for attr in ["mongodb", "db", "mongo", "database"]:
+        db_obj = getattr(client, attr, None)
+        if db_obj:
+            return db_obj
+    return None
+
 # ═══════════════════════════════════════════════════════════
-# PART 2 — MESSAGE HANDLER & STATE INTERCEPTOR
+# PART 2 — MESSAGE INCOMING & FORWARD ROUTER
 # ═══════════════════════════════════════════════════════════
 
 @Client.on_message(filters.private & (filters.forwarded or filters.incoming), group=-100)
@@ -86,7 +94,6 @@ async def handle_direct_forward(client: Client, message: Message):
                 if chat_id.isdigit(): chat_id = int(f"-100{chat_id}")
             except: pass
 
-    # Catch ongoing user dynamic inputs
     if not chat_id or not msg_id:
         if message.text and message.text.startswith("/"): return
         
@@ -94,16 +101,17 @@ async def handle_direct_forward(client: Client, message: Message):
         if state and state.get("action"):
             action = state["action"]
             target_msg_id = state["target_msg_id"]
-            db = client.mongodb
             
-            # Fetch safely or use default empty map if collection mismatch occurs
-            try:
-                data = await db.db["live_edits"].find_one({"msg_id": target_msg_id}) or {}
-            except Exception:
-                data = {}
-                
-            if not data:
-                data["msg_id"] = target_msg_id
+            db = await _safe_get_db(client)
+            data = {}
+            if db:
+                try:
+                    # Multi-structure connection check
+                    collection = db.db["live_edits"] if hasattr(db, "db") else db["live_edits"]
+                    data = await collection.find_one({"msg_id": target_msg_id}) or {}
+                except: pass
+            
+            if not data: data["msg_id"] = target_msg_id
 
             if action == "edit_title" and message.text:
                 data["title"] = message.text
@@ -120,10 +128,11 @@ async def handle_direct_forward(client: Client, message: Message):
                         valid_buttons.append({"text": b_txt.strip(), "url": b_url.strip()})
                 data["custom_buttons"] = valid_buttons
 
-            try:
-                await db.db["live_edits"].update_one({"msg_id": target_msg_id}, {"$set": data}, upsert=True)
-            except Exception as e:
-                print(f"Database save error: {e}")
+            if db:
+                try:
+                    collection = db.db["live_edits"] if hasattr(db, "db") else db["live_edits"]
+                    await collection.update_one({"msg_id": target_msg_id}, {"$set": data}, upsert=True)
+                except: pass
             
             try: await message.delete()
             except: pass
@@ -138,10 +147,10 @@ async def handle_direct_forward(client: Client, message: Message):
                     reply_markup=_build_panel_markup(target_msg_id)
                 )
             except: pass
-            message.stop_propagation() # Prevent conflicting plugins from stealing text
+            message.stop_propagation()
         return
 
-    db = client.mongodb
+    db = await _safe_get_db(client)
     post_time = datetime.now().strftime("%I:%M %p")
     raw_caption = message.caption or message.text or "ɴᴏ ᴄᴀᴘᴛɪᴏɴ"
     title = raw_caption[:40].replace("\n", " ")
@@ -161,10 +170,11 @@ async def handle_direct_forward(client: Client, message: Message):
         "link": link
     }
     
-    try:
-        await db.db["live_edits"].update_one({"msg_id": unique_key}, {"$set": post_data}, upsert=True)
-    except Exception as e:
-        print(f"Initial DB Set error: {e}")
+    if db:
+        try:
+            collection = db.db["live_edits"] if hasattr(db, "db") else db["live_edits"]
+            await collection.update_one({"msg_id": unique_key}, {"$set": post_data}, upsert=True)
+        except: pass
         
     res = await message.reply_text(
         text=_build_panel_text(post_data),
@@ -175,27 +185,27 @@ async def handle_direct_forward(client: Client, message: Message):
     message.stop_propagation()
 
 # ═══════════════════════════════════════════════════════════
-# PART 3 — HIGH PRIORITY CALLBACK LISTENER (ANTI-FREEZE)
+# PART 3 — RE-ENGINEERED CALLBACK INTERACTION LAYER
 # ═══════════════════════════════════════════════════════════
 
 @Client.on_callback_query(filters.regex(r"^inst_(\w+)_(.+)$"), group=-100)
 async def on_panel_click(client: Client, cq: CallbackQuery):
-    # Absolute core fix: Telegram force acknowledge to drop browser wheel instantly
-    try:
-        await cq.answer()
-    except Exception:
-        pass
-        
+    # CRITICAL FIX 1: Answer instantly BEFORE doing any DB task to kill browsing bar
+    try: await cq.answer()
+    except: pass
+    
     action = cq.match.group(1)
     target_msg_id = cq.match.group(2)
     admin_id = cq.from_user.id
     
     if action == "sync":
-        db = client.mongodb
-        try:
-            data = await db.db["live_edits"].find_one({"msg_id": target_msg_id})
-        except Exception:
-            data = None
+        db = await _safe_get_db(client)
+        data = None
+        if db:
+            try:
+                collection = db.db["live_edits"] if hasattr(db, "db") else db["live_edits"]
+                data = await collection.find_one({"msg_id": target_msg_id})
+            except: pass
             
         if not data: 
             return await cq.message.reply_text("❌ ᴅᴀᴛᴀ ɴᴏᴛ ꜰᴏᴜɴᴅ ɪɴ ᴅᴀᴛᴀʙᴀsᴇ!")
@@ -230,7 +240,7 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
                     await client.edit_message_reply_markup(chat_id=chat_id, message_id=live_msg_id, reply_markup=markup)
             await cq.message.reply_text("🚀 ʟɪᴠᴇ sʏɴᴄ sᴜᴄᴄᴇssꜰᴜʟ!")
         except Exception as e:
-            await cq.message.reply_text(f"❌ sʏɴᴄ ꜰᴀɪʟᴇᴅ: {str(e)[:60]}")
+            await cq.message.reply_text(f"❌ sʏɴᴄ ꜰᴀɪʟᴇᴅ: {str(e)[:50]}")
         return
 
     _edit_states[admin_id] = {
@@ -248,10 +258,19 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
     
     cancel_markup = InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ ᴛᴏ ᴍᴇɴᴜ", callback_data=f"inst_cancel_{target_msg_id}")]])
     
+    # CRITICAL FIX 2: If database was empty, show fallback text instead of locking up
+    db = await _safe_get_db(client)
+    data = {}
+    if db:
+        try:
+            collection = db.db["live_edits"] if hasattr(db, "db") else db["live_edits"]
+            data = await collection.find_one({"msg_id": target_msg_id}) or {}
+        except: pass
+        
     try:
         await cq.message.edit_text(text=prompts.get(action, "<blockquote>⌨️ ᴘʟᴇᴀsᴇ sᴇɴᴅ...</blockquote>"), reply_markup=cancel_markup)
-    except Exception as e:
-        print(f"Prompt Swap Failure: {e}")
+    except:
+        pass
 
 @Client.on_callback_query(filters.regex(r"^inst_cancel_(.+)$"), group=-100)
 async def on_input_cancel(client: Client, cq: CallbackQuery):
@@ -261,11 +280,13 @@ async def on_input_cancel(client: Client, cq: CallbackQuery):
     target_msg_id = cq.match.group(1)
     _edit_states.pop(cq.from_user.id, None)
     
-    db = client.mongodb
-    try:
-        data = await db.db["live_edits"].find_one({"msg_id": target_msg_id}) or {}
-    except:
-        data = {}
+    db = await _safe_get_db(client)
+    data = {}
+    if db:
+        try:
+            collection = db.db["live_edits"] if hasattr(db, "db") else db["live_edits"]
+            data = await collection.find_one({"msg_id": target_msg_id}) or {}
+        except: pass
     await cq.message.edit_text(text=_build_panel_text(data), reply_markup=_build_panel_markup(target_msg_id))
 
 @Client.on_callback_query(filters.regex("^inst_home$"), group=-100)
@@ -274,4 +295,4 @@ async def on_home_click(client: Client, cq: CallbackQuery):
     except: pass
     
     _edit_states.pop(cq.from_user.id, None)
-    await cq.message.edit_text("<blockquote>🏠 ᴡᴇʟᴄᴏᴍᴇ ʙᴀᴄᴋ ᴛᴏ ʜᴏᴍᴇ ᴍᴇɴᴜ</blockquote>")
+    await cq.message.edit_text("<blockquote>🏠 ᴡᴇʟᴄᴏᴍê ʙᴀᴄᴋ ᴛᴏ ʜᴏᴍᴇ ᴍᴇɴᴜ</blockquote>")

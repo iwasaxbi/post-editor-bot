@@ -269,7 +269,7 @@ async def pm_toggle(client, query):
 # PENDING BATCHES VIEW
 # ================================================================
 @Client.on_callback_query(filters.regex("^pm_batches$"))
-async def pm_batches(client, query):
+async def pm_batches(client, query, filter_cat: str = None):
     if query.from_user.id not in client.admins:
         return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs!", show_alert=True)
     await query.answer()
@@ -282,10 +282,19 @@ async def pm_batches(client, query):
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pm_main")]])
         )
 
+    # CRITICAL FIX: jab category se navigate hua ho, sirf usi category ke batches rakho.
+    # Pehle yeh filter missing tha isliye category select karne ka koi asar nahi padta tha —
+    # hamesha saari categories mila ke ya khaali list dikh jaati thi.
+    if filter_cat:
+        batches = [b for b in batches if b.get("category") == filter_cat]
+
+    back_cb = "pmm_cat_menu" if filter_cat else "pm_main"
+    header_label = f" — {CATEGORIES.get(filter_cat, ('📁', filter_cat))[1]}" if filter_cat else ""
+
     if not batches:
         return await query.message.edit_text(
-            "<blockquote>📋 ᴘᴇɴᴅɪɴɢ ʙᴀᴛᴄʜᴇs</blockquote>\n\n_ɴᴏ ᴘᴇɴᴅɪɴɢ ʙᴀᴛᴄʜᴇs ꜰᴏᴜɴᴅ!_",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pm_main")]])
+            f"<blockquote>📋 ᴘᴇɴᴅɪɴɢ ʙᴀᴛᴄʜᴇs{header_label}</blockquote>\n\n_ɴᴏ ᴘᴇɴᴅɪɴɢ ʙᴀᴛᴄʜᴇs ꜰᴏᴜɴᴅ!_",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=back_cb)]])
         )
 
     lines = []
@@ -314,7 +323,7 @@ async def pm_batches(client, query):
         ])
 
     total = len(batches)
-    msg = f"""<blockquote>📋 ᴘᴇɴᴅɪɴɢ ʙᴀᴛᴄʜᴇs</blockquote>
+    msg = f"""<blockquote>📋 ᴘᴇɴᴅɪɴɢ ʙᴀᴛᴄʜᴇs{header_label}</blockquote>
 
 ›› **ᴛᴏᴛᴀʟ:** `{total}` ʙᴀᴛᴄʜ{"ᴇs" if total != 1 else ""}
 {"_sʜᴏᴡɪɴɢ ꜰɪʀsᴛ 10:_" if total > 10 else ""}
@@ -323,7 +332,7 @@ async def pm_batches(client, query):
 
     buttons.append([
         InlineKeyboardButton("🗑 ᴄʟᴇᴀʀ ᴀʟʟ", callback_data="pm_clearbatches"),
-        InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pm_main")
+        InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=back_cb)
     ])
 
     await query.message.edit_text(msg, reply_markup=InlineKeyboardMarkup(buttons))
@@ -339,6 +348,17 @@ async def pm_delbatch(client, query):
 
     bid = query.data.split("pm_delbatch_", 1)[1]
 
+    # Delete se pehle iss batch ki category note kar lo taaki delete ke baad
+    # usi category ki filtered list dikhayi ja sake (context lost na ho)
+    filter_cat = None
+    try:
+        batches = await client.mongodb.get_all_pending_batches() or []
+        match = next((b for b in batches if b.get("batch_id") == bid), None)
+        if match:
+            filter_cat = match.get("category")
+    except Exception:
+        pass
+
     try:
         await client.mongodb.delete_recent_batch(bid)
         await query.answer("✓ ʙᴀᴛᴄʜ ᴅᴇʟᴇᴛᴇᴅ!", show_alert=False)
@@ -346,7 +366,7 @@ async def pm_delbatch(client, query):
         return await query.answer(f"✗ ᴇʀʀᴏʀ: {e}", show_alert=True)
 
     query.data = "pm_batches"
-    await pm_batches(client, query)
+    await pm_batches(client, query, filter_cat=filter_cat)
 
 # ================================================================
 # CLEAR ALL BATCHES
@@ -410,9 +430,16 @@ async def pmm_cat_menu(client, query):
 async def pm_browse_cat(client, query):
     if query.from_user.id not in client.admins:
         return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs!", show_alert=True)
-    
+
     cat = query.data.split("pm_browse_cat_", 1)[1]
-    await query.answer(f"Browsing {cat}...", show_alert=False)
-    
+    if cat not in CATEGORIES:
+        return await query.answer("✗ ɪɴᴠᴀʟɪᴅ ᴄᴀᴛᴇɢᴏʀʏ!", show_alert=True)
+
+    await query.answer()  # spinner turant clear — "Browsing..." wala stuck toast ab nahi aayega
+
+    # CRITICAL FIX: pehle yeh sirf "Browsing..." toast dikhake pm_batches() ko call karta tha
+    # bina category pass kiye — jisse pm_batches() HAMESHA saari categories ke batches
+    # (ya khaali list) dikhata tha, category select karne ka koi asar hi nahi hota tha.
+    # Ab hum chosen category ko filter_cat ke roop mein pass kar rahe hain.
     query.data = "pm_batches"
-    await pm_batches(client, query)
+    await pm_batches(client, query, filter_cat=cat)

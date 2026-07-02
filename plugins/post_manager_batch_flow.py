@@ -27,6 +27,23 @@ def _style(title: str, body_lines: list) -> str:
     return text
 
 
+async def _clear_listener(client: Client, user_id: int):
+    """
+    CRITICAL FIX: pyromod's client.listen() can leave a STALE listener
+    registered for a user if a previous prompt (e.g. SET CAPTION) is
+    still "waiting" when a new prompt (e.g. SET BUTTONS) also calls
+    listen() for the same user_id. Both listeners then race for the
+    next incoming text message — whichever grabs it first steals the
+    input, causing caption text to land in buttons (or vice versa).
+    Always call this right before client.listen() to guarantee only
+    the newest prompt's listener is active.
+    """
+    try:
+        client.stop_listening(user_id=user_id)
+    except Exception:
+        pass
+
+
 def _parse_button_line(line: str):
     """
     User-friendly button-line parser. Accepts, in order of preference:
@@ -309,6 +326,7 @@ async def pmb_setcap(client: Client, query):
         ]),
     )
     try:
+        await _clear_listener(client, query.from_user.id)
         res = await client.listen(user_id=query.from_user.id, filters=filters.text, timeout=60)
         caption = res.text.strip()
 
@@ -354,6 +372,7 @@ async def pmb_setban(client: Client, query):
         ]),
     )
     try:
+        await _clear_listener(client, query.from_user.id)
         res = await client.listen(user_id=query.from_user.id, filters=filters.photo, timeout=60)
         file_id = res.photo.file_id
 
@@ -406,6 +425,7 @@ async def pmb_setbtn(client: Client, query):
         ]),
     )
     try:
+        await _clear_listener(client, query.from_user.id)
         res = await client.listen(user_id=query.from_user.id, filters=filters.text, timeout=60)
         lines = [l for l in res.text.split("\n") if l.strip()]
         buttons = []

@@ -25,6 +25,24 @@ class MongoDB:
         """RepostingBot ke batch_id se file info fetch karne ke liye"""
         return await self.db["recent_batches"].find_one({"_id": batch_id})
 
+    # 🆕 FIX: missing method that main.py calls on startup
+    async def load_and_sync_messages(self):
+        """Startup pe custom messages/photos DB se load karke sync karta hai."""
+        try:
+            data = await self.get_messages_settings()
+            return data or {}
+        except Exception:
+            return {}
+
+    # 🆕 FIX: missing method that channel_post.py calls in _finalize_batch
+    async def save_recent_batch(self, batch_id: str, batch_data: dict):
+        """Recent posted batch ko DB mein save karta hai (channel_post.py ke liye)."""
+        await self.db["recent_batches"].update_one(
+            {"_id": batch_id},
+            {"$set": {**batch_data, "updated_at": datetime.now()}},
+            upsert=True
+        )
+
     async def create_indexes(self):
         await self.fsub_status.create_index([("user_id", 1), ("channel_id", 1)], unique=True)
         await self.fsub_status.create_index([("last_updated", -1)])
@@ -251,32 +269,56 @@ class MongoDB:
         try: return {"fsub_status_records": await self.fsub_status.count_documents({}), "join_request_records": await self.request_sub.count_documents({}), "pending_requests": await self.request_sub.count_documents({"status": "pending"})}
         except: return {}
 
-    async def set_db_channels(self, db_channels_data: dict): await self.settings_data.update_one({"_id": "db_channels"}, {"$set": {"channels": db_channels_data}}, upsert=True)
-    async def get_db_channels(self) -> dict: return (await self.settings_data.find_one({"_id": "db_channels"})).get("channels", {})
+    async def set_db_channels(self, db_channels_data: dict):
+        await self.settings_data.update_one({"_id": "db_channels"}, {"$set": {"channels": db_channels_data}}, upsert=True)
+
+    async def get_db_channels(self) -> dict:
+        doc = await self.settings_data.find_one({"_id": "db_channels"})
+        return doc.get("channels", {}) if doc else {}
+
     async def add_db_channel(self, channel_id: int, channel_data: dict):
         d = await self.get_db_channels()
         d[str(channel_id)] = channel_data
         await self.set_db_channels(d)
+
     async def remove_db_channel(self, channel_id: int):
         d = await self.get_db_channels()
         d.pop(str(channel_id), None)
         await self.set_db_channels(d)
-    async def set_bot_settings(self, settings_data: dict): await self.settings_data.update_one({"_id": "bot_settings"}, {"$set": {"settings": settings_data}}, upsert=True)
-    async def get_bot_settings(self) -> dict: return (await self.settings_data.find_one({"_id": "bot_settings"})).get("settings", {})
+
+    async def set_bot_settings(self, settings_data: dict):
+        await self.settings_data.update_one({"_id": "bot_settings"}, {"$set": {"settings": settings_data}}, upsert=True)
+
+    async def get_bot_settings(self) -> dict:
+        doc = await self.settings_data.find_one({"_id": "bot_settings"})
+        return doc.get("settings", {}) if doc else {}
+
     async def update_bot_setting(self, key: str, value):
         d = await self.get_bot_settings()
         d[key] = value
         await self.set_bot_settings(d)
+
     async def get_bot_setting(self, key: str, default=None): return (await self.get_bot_settings()).get(key, default)
-    async def set_messages_settings(self, messages_data: dict): await self.settings_data.update_one({"_id": "messages_settings"}, {"$set": {"messages": messages_data}}, upsert=True)
-    async def get_messages_settings(self) -> dict: return (await self.settings_data.find_one({"_id": "messages_settings"})).get("messages", {})
+
+    async def set_messages_settings(self, messages_data: dict):
+        await self.settings_data.update_one({"_id": "messages_settings"}, {"$set": {"messages": messages_data}}, upsert=True)
+
+    async def get_messages_settings(self) -> dict:
+        doc = await self.settings_data.find_one({"_id": "messages_settings"})
+        return doc.get("messages", {}) if doc else {}
+
     async def update_message_setting(self, key: str, value: str):
         d = await self.get_messages_settings()
         d[key] = value
         await self.set_messages_settings(d)
+
     async def get_message_setting(self, key: str, default: str = ""): return (await self.get_messages_settings()).get(key, default)
     async def set_admins_list(self, admins_list: list): await self.settings_data.update_one({"_id": "admins_list"}, {"$set": {"admins": admins_list}}, upsert=True)
-    async def get_admins_list(self) -> list: return (await self.settings_data.find_one({"_id": "admins_list"})).get("admins", [])
+
+    async def get_admins_list(self) -> list:
+        doc = await self.settings_data.find_one({"_id": "admins_list"})
+        return doc.get("admins", []) if doc else []
+
     async def add_admin(self, admin_id: int):
         d = await self.get_admins_list()
         if admin_id not in d: d.append(admin_id); await self.set_admins_list(d); return True

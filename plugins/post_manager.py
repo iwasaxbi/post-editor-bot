@@ -5,6 +5,7 @@ from datetime import datetime
 from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, InputMediaPhoto
 from pyrogram.errors import FloodWait, MessageNotModified
+from pyrogram.enums import ChatType
 from helper.helper_func import encode
 
 # Global state tracker for input modes
@@ -97,7 +98,13 @@ async def handle_direct_forward(client: Client, message: Message):
 
     chat_id, msg_id = None, None
 
-    if message.forward_from_chat and message.forward_from_chat.type == "channel":
+    # CRITICAL FIX: message.forward_from_chat.type Pyrogram ke naye version mein
+    # ek STRING "channel" nahi hota — ye ek ENUM hota hai (ChatType.CHANNEL).
+    # Pehle yahan `== "channel"` (string) compare ho raha tha jo hamesha False
+    # aata tha (enum kabhi bhi plain string ke barabar nahi hota), isliye
+    # chat_id/msg_id hamesha None reh jaate the aur poora forward silently
+    # "not a forward/link" maan liya jaata tha — YAHI ASLI BUG THA.
+    if message.forward_from_chat and message.forward_from_chat.type == ChatType.CHANNEL:
         chat_id = message.forward_from_chat.id
         msg_id = message.forward_from_message_id
     elif message.text and ("t.me/" in message.text):

@@ -44,12 +44,19 @@ def _build_panel_text(b: dict) -> str:
     caption_snippet = b.get('custom_caption', 'ɴᴏ ᴄᴀᴘᴛɪᴏɴ')
     if len(caption_snippet) > 300:
         caption_snippet = caption_snippet[:300] + "..."
-        
+
+    custom_btns = b.get("custom_buttons") or []
+    if custom_btns:
+        btn_status = ", ".join(btn.get("text", "?") for btn in custom_btns)
+    else:
+        btn_status = "ɴᴏɴᴇ (ᴅᴇꜰᴀᴜʟᴛ ᴅᴏᴡɴʟᴏᴀᴅ ʙᴛɴ ᴡɪʟʟ ʙᴇ ᴜsᴇᴅ)"
+
     return (
         "<blockquote>⚙️ ᴍᴀɴᴀɢᴇ ᴘᴏsᴛᴇᴅ ᴍᴇssᴀɢᴇ</blockquote>\n\n"
         f"📝 **ᴛɪᴛʟᴇ:** `{b.get('title', 'None')}`\n"
         f"🕒 **ᴘᴏsᴛ ᴛɪᴍɪɴɢ:** `{b.get('post_time', 'Unknown')}`\n"
-        f"🆔 **ᴍᴇssᴀɢᴇ ɪᴅ:** `{b.get('msg_id', 'None')}`\n\n"
+        f"🆔 **ᴍᴇssᴀɢᴇ ɪᴅ:** `{b.get('msg_id', 'None')}`\n"
+        f"🔗 **ᴜʀʟ ʙᴜᴛᴛᴏɴ(s):** `{btn_status}`\n\n"
         f"💬 **ᴄᴀᴘᴛɪᴏɴ ᴘʀᴇᴠɪᴇᴡ:**\n`{caption_snippet}`\n\n"
         "__⚙️ ᴇᴅɪᴛ ᴘᴀʀᴀᴍᴇᴛᴇʀs ʙᴇʟᴏᴡ ᴛᴏ sʏɴᴄ ᴄʜᴀɴɴᴇʟ ᴘᴏsᴛ ʟɪᴠᴇ__"
     )
@@ -148,13 +155,59 @@ async def handle_direct_forward(client: Client, message: Message):
             elif action == "edit_banner":
                 data["custom_banner"] = message.photo.file_id if message.photo else message.text
             elif action == "edit_button" and message.text:
-                lines = message.text.split("\n")
+                lines = [l for l in message.text.split("\n") if l.strip()]
                 valid_buttons = []
+                bad_lines = []
                 for line in lines:
-                    if "||" in line:
-                        b_txt, b_url = line.split("||", 1)
-                        valid_buttons.append({"text": b_txt.strip(), "url": b_url.strip()})
-                data["custom_buttons"] = valid_buttons
+                    # CRITICAL FIX: pehle sirf "||" (double pipe) accept hota tha.
+                    # Agar user ne single "|" bheja ya format thoda alag tha, to
+                    # koi bhi line match nahi hoti thi, aur poori list KHAALI []
+                    # silently save ho jaati thi — jisse purana button bhi
+                    # delete ho jaata tha aur koi error bhi nahi dikhta tha.
+                    # Ab hum "||" na milne par "|" bhi try karte hain (fallback),
+                    # aur agar phir bhi na mile to us line ko invalid maan ke
+                    # user ko clearly bata dete hain, purana data delete nahi karte.
+                    sep = "||" if "||" in line else ("|" if "|" in line else None)
+                    if not sep:
+                        bad_lines.append(line)
+                        continue
+                    b_txt, b_url = line.split(sep, 1)
+                    b_txt, b_url = b_txt.strip(), b_url.strip()
+                    if not b_txt or not b_url.startswith(("http://", "https://")):
+                        bad_lines.append(line)
+                        continue
+                    valid_buttons.append({"text": b_txt, "url": b_url})
+
+                if not valid_buttons:
+                    # Kuch bhi valid nahi mila — PURANA data mat chhedo,
+                    # sirf user ko error dikhao taaki wo dobara sahi format bheje.
+                    log.info(f"[post_manager] edit_button: no valid lines parsed from input: {message.text!r}")
+                    err_markup = InlineKeyboardMarkup([[InlineKeyboardButton(
+                        "‹ ʙᴀᴄᴋ ᴛᴏ ᴍᴇɴᴜ", callback_data=f"inst_cancel_{target_msg_id}"
+                    )]])
+                    try:
+                        await message.delete()
+                    except Exception:
+                        pass
+                    try:
+                        await client.edit_message_text(
+                            chat_id=message.chat.id,
+                            message_id=state["panel_msg_id"],
+                            text=(
+                                "<blockquote>❌ ɪɴᴠᴀʟɪᴅ ʙᴜᴛᴛᴏɴ ꜰᴏʀᴍᴀᴛ!</blockquote>\n\n"
+                                "ᴜsᴇ: <code>Text || https://link.com</code>\n"
+                                "(ᴏɴᴇ ᴘᴇʀ ʟɪɴᴇ, ʟɪɴᴋ ᴍᴜsᴛ sᴛᴀʀᴛ ᴡɪᴛʜ http:// ᴏʀ https://)\n\n"
+                                "ᴘᴜʀᴀɴᴀ ʙᴜᴛᴛᴏɴ (ᴀɢᴀʀ ᴛʜᴀ) ᴜɴᴛᴏᴜᴄʜᴇᴅ ʜᴇ. sᴇɴᴅ ᴀɢᴀɪɴ ᴄᴏʀʀᴇᴄᴛʟʏ."
+                            ),
+                            reply_markup=err_markup
+                        )
+                    except Exception as e:
+                        log.info(f"[post_manager] edit_button: failed to show format error: {e}")
+                    return
+                else:
+                    data["custom_buttons"] = valid_buttons
+                    if bad_lines:
+                        log.info(f"[post_manager] edit_button: some lines skipped (bad format): {bad_lines}")
 
             if db:
                 try:

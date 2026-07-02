@@ -132,19 +132,39 @@ async def _finalize_batch(client: Client, media_group_id):
 
     db = getattr(client, "mongodb", None)
     if db:
-        await db.save_recent_batch(batch_id, {
-            "batch_id": batch_id,
-            "channel_id": channel_id,
-            "message_ids": file_ids,
-            "first_msg_id": first_message.id,
-            "last_msg_id": last_message.id,
-            "file_count": len(messages),
-            "link": link,
-            "status": "pending",
-            "category": None,
-            "selected_channels": [],
-            "title": first_message.caption[:30] if first_message.caption else "No Title"
-        })
+        try:
+            await db.db["recent_batches"].update_one(
+                {"batch_id": batch_id},
+                {"$set": {
+                    "batch_id": batch_id,
+                    "channel_id": channel_id,
+                    "message_ids": file_ids,
+                    "first_msg_id": first_message.id,
+                    "last_msg_id": last_message.id,
+                    "file_count": len(messages),
+                    "link": link,
+                    "status": "pending",
+                    "category": None,
+                    "selected_channels": [],
+                    "title": first_message.caption[:30] if first_message.caption else "No Title"
+                }},
+                upsert=True
+            )
+        except Exception:
+            await db.save_recent_batch(batch_id, {
+                "batch_id": batch_id,
+                "channel_id": channel_id,
+                "message_ids": file_ids,
+                "first_msg_id": first_message.id,
+                "last_msg_id": last_message.id,
+                "file_count": len(messages),
+                "link": link,
+                "status": "pending",
+                "category": None,
+                "selected_channels": [],
+                "title": first_message.caption[:30] if first_message.caption else "No Title"
+            })
+            
     await _notify_admins(client, batch_id, first_message, len(messages))
 
 @Client.on_message(filters.channel)
@@ -184,7 +204,7 @@ def _build_channel_buttons(batch_id: str, category: str, channels: list, selecte
 
     if not channels:
         buttons.append([InlineKeyboardButton(
-            "⚠️ ɪs ᴄᴀᴛᴇɢᴏʀ宿 ᴍᴇ ᴋᴏɪ ᴄʜᴀɴɴᴇʟ ɴᴀʜɪ",
+            "⚠️ Is category me koi channel nahi",
             callback_data="pm_noop"
         )])
 
@@ -227,8 +247,8 @@ async def on_category_select(client: Client, cq: CallbackQuery):
     label = CATEGORIES.get(category, category)
 
     text = (
-        f"<blockquote>✓ ᴄᴀᴛᴇɢᴏʀʏ: {label}</blockquote>\n"
-        f"⬇️ ᴄʜᴀɴɴᴇʟ(s) ᴄʜᴜɴᴏ:"
+        f"<blockquote>✓ CATEGORY: {label}</blockquote>\n"
+        f"⬇️ CHANNEL(S) CHUNO:"
     )
     markup = _build_channel_buttons(batch_id, category, channels, [])
     try:
@@ -245,12 +265,25 @@ async def on_channel_toggle(client: Client, cq: CallbackQuery):
     _, batch_id, ch_id = cq.data.split("#")
     ch_id = int(ch_id)
     db = client.mongodb
-    batch = await db.get_recent_batch(batch_id)
+    
+    # DIRECT MONGO ENGINE LOOKUP (NO HELPER FAILURE)
+    batch = None
+    if db:
+        try:
+            batch = await db.db["recent_batches"].find_one({"batch_id": batch_id})
+        except Exception: pass
+        
+    if not batch:
+        batch = await db.get_recent_batch(batch_id)
+
+    if not batch:
+        return await cq.answer("✗ Batch data not found in DB!", show_alert=True)
+
     category = batch.get("category")
     if not category:
         return await cq.answer("✗ Pehle category select karo!", show_alert=True)
 
-    selected = batch.get("selected_channels", [])
+    selected = batch.get("selected_channels", []) or []
     if ch_id in selected:
         selected.remove(ch_id)
     else:
@@ -280,12 +313,12 @@ async def on_back_to_category(client: Client, cq: CallbackQuery):
     try:
         if cq.message.caption is not None:
             await cq.message.edit_caption(
-                "<blockquote>⬇️ ᴄᴀᴛᴇɢᴏʀʏ ᴄʜᴜɴᴏ:</blockquote>",
+                "<blockquote>⬇️ CATEGORY CHUNO:</blockquote>",
                 reply_markup=markup
             )
         else:
             await cq.message.edit_text(
-                "<blockquote>⬇️ ᴄᴀᴛᴇɢᴏʀᴏ ᴄʜᴜɴᴏ:</blockquote>",
+                "<blockquote>⬇️ CATEGORY CHUNO:</blockquote>",
                 reply_markup=markup
             )
     except Exception:
@@ -299,9 +332,9 @@ async def on_cancel_batch(client: Client, cq: CallbackQuery):
     await db.delete_recent_batch(batch_id)
     try:
         if cq.message.caption is not None:
-            await cq.message.edit_caption("<blockquote>❌ ᴄᴀɴᴄᴇʟʟᴇᴅ</blockquote>")
+            await cq.message.edit_caption("<blockquote>❌ CANCELLED</blockquote>")
         else:
-            await cq.message.edit_text("<blockquote>❌ ᴄᴀɴᴄᴇʟʟᴇᴅ</blockquote>")
+            await cq.message.edit_text("<blockquote>❌ CANCELLED</blockquote>")
     except Exception:
         pass
     await cq.answer("Cancelled")
@@ -314,7 +347,16 @@ async def on_noop(client: Client, cq: CallbackQuery):
 async def on_send_post(client: Client, cq: CallbackQuery):
     _, batch_id = cq.data.split("#")
     db = client.mongodb
-    batch = await db.get_recent_batch(batch_id)
+    
+    batch = None
+    if db:
+        try:
+            batch = await db.db["recent_batches"].find_one({"batch_id": batch_id})
+        except Exception: pass
+        
+    if not batch:
+        batch = await db.get_recent_batch(batch_id)
+
     if not batch:
         return await cq.answer("✗ Batch expire ho gaya ya already posted!", show_alert=True)
 
@@ -328,9 +370,9 @@ async def on_send_post(client: Client, cq: CallbackQuery):
     await cq.answer("⏳ Posting...")
     try:
         if cq.message.caption is not None:
-            await cq.message.edit_caption("<blockquote>⏳ ᴘᴏsᴛɪɴɢ... ᴘʟᴇᴀsᴇ ᴡᴀɪᴛ</blockquote>")
+            await cq.message.edit_caption("<blockquote>⏳ POSTING... PLEASE WAIT</blockquote>")
         else:
-            await cq.message.edit_text("<blockquote>⏳ ᴘᴏsᴛɪɴɢ... ᴘʟᴇᴀsᴇ ᴡᴀɪᴛ</blockquote>")
+            await cq.message.edit_text("<blockquote>⏳ POSTING... PLEASE WAIT</blockquote>")
     except Exception:
         pass
 
@@ -357,7 +399,7 @@ async def on_send_post(client: Client, cq: CallbackQuery):
             pass
 
     if not custom_btn_added:
-        buttons.append([InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url=link)])
+        buttons.append([InlineKeyboardButton("📥 DOWNLOAD", url=link)])
 
     download_markup = InlineKeyboardMarkup(buttons)
 
@@ -410,9 +452,9 @@ async def on_send_post(client: Client, cq: CallbackQuery):
         except Exception:
             pass
 
-    result_text = f"<blockquote>✓ ᴘᴏsᴛᴇᴅ ᴛᴏ {posted_count}/{len(selected_channels)} ᴄʜᴀɴɴᴇls!</blockquote>"
+    result_text = f"<blockquote>✓ POSTED TO {posted_count}/{len(selected_channels)} CHANNELS!</blockquote>"
     if failed_channels:
-        result_text += f"\n\n⚠️ ꜰᴀɪʟᴇᴅ: {', '.join(failed_channels)}"
+        result_text += f"\n\n⚠️ FAILED: {', '.join(failed_channels)}"
     
     try:
         if cq.message.caption is not None:
@@ -455,10 +497,10 @@ async def handle_forwarded_post_sync(client: Client, message: Message):
             row = []
     if row:
         buttons.append(row)
-    buttons.append([InlineKeyboardButton("❌ ᴄᴀɴᴄᴇʟ", callback_data="pm_fwdcancel")])
+    buttons.append([InlineKeyboardButton("❌ CANCEL", callback_data="pm_fwdcancel")])
 
     text = (
-        "<blockquote>🎯 ꜰᴏʀᴡᴀʀᴅᴇᴅ ᴘᴏsᴛ ᴅᴇᴛᴇᴄᴛᴇᴅ!</blockquote>\n\n"
+        "<blockquote>🎯 FORWARDED POST DETECTED!</blockquote>\n\n"
         f"📢 **Channel Name:** `{message.forward_from_chat.title}`\n"
         f"🆔 **Message ID:** `{msg_id}`\n\n"
         "⬇️ Ab is post ko kis **Category Template** ke sath live edit/replace karna hai, wo select karo:"
@@ -502,7 +544,7 @@ async def on_forward_category_select(client: Client, cq: CallbackQuery):
                 custom_btn_added = True
         
         if not custom_btn_added:
-            buttons.append([InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url="https://t.me")])
+            buttons.append([InlineKeyboardButton("📥 DOWNLOAD", url="https://t.me")])
 
         new_markup = InlineKeyboardMarkup(buttons)
         caption = _format_caption(caption_format, dummy_batch, btn_url if custom_btn_added else "https://t.me")
@@ -541,9 +583,9 @@ async def on_forward_cancel(client: Client, cq: CallbackQuery):
 async def pmm_cat_menu(client: Client, cq: CallbackQuery):
     await cq.answer()
     lines = [
-        "<blockquote>📝 ᴘᴏsᴛ ᴍᴀɴᴀɢᴇʀ — ʙʀᴏᴡsᴇ ᴘᴏsᴛs</blockquote>",
+        "<blockquote>📝 POST MANAGER — BROWSE POSTS</blockquote>",
         "",
-        "__sᴇʟᴇᴄᴛ ᴀ ᴄᴀᴛᴇɢᴏʀʏ ᴛᴏ ʙʀᴏᴡsᴇ ʀᴇᴄᴇɴᴛ ʙᴀᴛᴄʜᴇs:__"
+        "__SELECT A CATEGORY TO BROWSE RECENT BATCHES:__"
     ]
     rows = []
     cat_keys = list(CATEGORIES.keys())
@@ -552,7 +594,7 @@ async def pmm_cat_menu(client: Client, cq: CallbackQuery):
         for key in cat_keys[i:i+2]:
             row.append(InlineKeyboardButton(CATEGORIES[key], callback_data=f"pm_browse_cat_{key}"))
         rows.append(row)
-    rows.append([InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pm_main")])
+    rows.append([InlineKeyboardButton("‹ BACK", callback_data="pm_main")])
     await cq.message.edit_text(text="\n".join(lines), reply_markup=InlineKeyboardMarkup(rows))
 
 
@@ -571,7 +613,7 @@ async def pm_browse_cat(client: Client, cq: CallbackQuery):
 
     if batches:
         lines = [
-            f"<blockquote>📂 ᴄᴀᴛᴇɢᴏʀʏ: {CATEGORIES.get(cat, cat)}</blockquote>",
+            f"<blockquote>📂 CATEGORY: {CATEGORIES.get(cat, cat)}</blockquote>",
             "",
             "__Recent 10 posted batches list:__"
         ]
@@ -582,7 +624,7 @@ async def pm_browse_cat(client: Client, cq: CallbackQuery):
             buttons.append([InlineKeyboardButton(f"📦 {title[:35]}", callback_data=f"pm_view_p_#{b_id}")])
     else:
         lines = [
-            f"<blockquote>📂 ᴄᴀᴛᴇɢᴏʀʏ: {CATEGORIES.get(cat, cat)}</blockquote>",
+            f"<blockquote>📂 CATEGORY: {CATEGORIES.get(cat, cat)}</blockquote>",
             "",
             "⚠️ **Is category me koi posted batch nahi mila!**",
             "",
@@ -595,7 +637,7 @@ async def pm_browse_cat(client: Client, cq: CallbackQuery):
         ]
         buttons = []
 
-    buttons.append([InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pmm_cat_menu")])
+    buttons.append([InlineKeyboardButton("‹ BACK", callback_data="pmm_cat_menu")])
     await cq.message.edit_text(text="\n".join(lines), reply_markup=InlineKeyboardMarkup(buttons))
 
 
@@ -609,7 +651,7 @@ async def pm_view_posted_batch(client: Client, cq: CallbackQuery):
         return await cq.answer("✗ Batch data not found!", show_alert=True)
 
     lines = [
-        "<blockquote>⚙️ ᴍᴀɴᴀɢᴇ ᴘᴏsᴛᴇᴅ ʙᴀᴛᴄʜ</blockquote>",
+        "<blockquote>⚙️ MANAGE POSTED BATCH</blockquote>",
         "",
         f"🆔 **Batch ID:** `{batch_id}`",
         f"📂 **Category:** `{CATEGORIES.get(batch.get('category'), 'Unknown')}`",
@@ -618,7 +660,7 @@ async def pm_view_posted_batch(client: Client, cq: CallbackQuery):
     ]
     buttons = [
         [InlineKeyboardButton("🔄 SAFE SYNC (KEEPS VIEWS INTACT)", callback_data=f"pm_full_sync_#{batch_id}")],
-        [InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pm_browse_cat_{batch.get('category')}")]
+        [InlineKeyboardButton("‹ BACK", callback_data=f"pm_browse_cat_{batch.get('category')}")]
     ]
     await cq.message.edit_text(text="\n".join(lines), reply_markup=InlineKeyboardMarkup(buttons), disable_web_page_preview=True)
 
@@ -655,7 +697,7 @@ async def pm_full_sync_handler(client: Client, cq: CallbackQuery):
         pass
 
     if not custom_btn_added:
-        buttons.append([InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url=batch.get("link"))])
+        buttons.append([InlineKeyboardButton("📥 DOWNLOAD", url=batch.get("link"))])
 
     new_markup = InlineKeyboardMarkup(buttons)
     success_count = 0

@@ -520,10 +520,16 @@ async def pmb_postnow(client: Client, query):
         "❖ DOUBLE CHECK BEFORE YOU CONFIRM.",
     ])
 
-    rows = [[
-        InlineKeyboardButton("✅ ʏᴇs, ᴘᴏsᴛ", callback_data=f"pmb_confirm#{batch_id}"),
-        InlineKeyboardButton("❌ ᴄᴀɴᴄᴇʟ", callback_data=f"pmb_backlist#{batch_id}"),
-    ]]
+    rows = [
+        [
+            InlineKeyboardButton("✅ ʏᴇs, ᴘᴏsᴛ", callback_data=f"pmb_confirm#{batch_id}"),
+            InlineKeyboardButton("❌ ᴄᴀɴᴄᴇʟ", callback_data=f"pmb_backlist#{batch_id}"),
+        ],
+        [
+            InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pmb_backlist#{batch_id}"),
+            InlineKeyboardButton("🏠 ʜᴏᴍᴇ", callback_data=f"pmb_home#{batch_id}"),
+        ],
+    ]
     await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(rows))
 
 
@@ -582,7 +588,12 @@ async def pmb_confirm(client: Client, query):
             lines.append(f"   • {cid} — {err}")
 
     text = _style("POST SUCCESSFUL" if not failed else "POST COMPLETED WITH ERRORS", lines)
-    await query.message.edit_text(text)
+    await query.message.edit_text(
+        text,
+        reply_markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🏠 ʜᴏᴍᴇ", callback_data="pm_dummy_home")]]
+        ),
+    )
 
 
 # ================================================================

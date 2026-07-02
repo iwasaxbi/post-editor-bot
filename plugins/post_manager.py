@@ -6,7 +6,7 @@ from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, 
 from pyrogram.errors import FloodWait, MessageNotModified
 from helper.helper_func import encode
 
-# Global state tracker for input modes
+# Global state memory pipeline to map active triggers smoothly
 _edit_states = {}
 
 # ═══════════════════════════════════════════════════════════
@@ -67,18 +67,16 @@ def _build_panel_markup(msg_id: str) -> InlineKeyboardMarkup:
 # PART 2 — MESSAGE INCOMING & FORWARD ROUTER
 # ═══════════════════════════════════════════════════════════
 
-@Client.on_message(filters.private & (filters.forwarded or filters.incoming))
+@Client.on_message(filters.private & (filters.forwarded or filters.incoming), group=-1)
 async def handle_direct_forward(client: Client, message: Message):
     admins = getattr(client, "admins", [])
     if message.from_user.id not in admins: return
 
     chat_id, msg_id = None, None
     
-    # Extract channel info if message is forwarded
     if message.forward_from_chat and message.forward_from_chat.type == "channel":
         chat_id = message.forward_from_chat.id
         msg_id = message.forward_from_message_id
-    # Extract channel info if a link is provided
     elif message.text and ("t.me/" in message.text):
         parts = message.text.split("/")
         if len(parts) >= 5:
@@ -88,9 +86,9 @@ async def handle_direct_forward(client: Client, message: Message):
                 if chat_id.isdigit(): chat_id = int(f"-100{chat_id}")
             except: pass
 
-    # If it's normal text while user is in active editing state
+    # Strict State handling for text and media incoming payloads
     if not chat_id or not msg_id:
-        if not message.text or message.text.startswith("/"): return
+        if message.text and message.text.startswith("/"): return
         
         state = _edit_states.get(message.from_user.id)
         if state and state.get("action"):
@@ -100,13 +98,16 @@ async def handle_direct_forward(client: Client, message: Message):
             
             data = await db.db["live_edits"].find_one({"msg_id": target_msg_id}) or {}
             
-            if action == "edit_title":
+            if action == "edit_title" and message.text:
                 data["title"] = message.text
-            elif action == "edit_caption":
-                data["custom_caption"] = message.text
+            elif action == "edit_caption" and (message.text or message.caption):
+                data["custom_caption"] = message.text or message.caption
             elif action == "edit_banner":
-                data["custom_banner"] = message.photo.file_id if message.photo else message.text
-            elif action == "edit_button":
+                if message.photo:
+                    data["custom_banner"] = message.photo.file_id
+                elif message.text:
+                    data["custom_banner"] = message.text
+            elif action == "edit_button" and message.text:
                 lines = message.text.split("\n")
                 valid_buttons = []
                 for line in lines:
@@ -117,13 +118,11 @@ async def handle_direct_forward(client: Client, message: Message):
 
             await db.db["live_edits"].update_one({"msg_id": target_msg_id}, {"$set": data}, upsert=True)
             
-            # Smart Auto-Delete Input Message
             try: await message.delete()
             except: pass
             
-            _edit_states[message.from_user.id] = {"target_msg_id": target_msg_id}
+            _edit_states[message.from_user.id] = {"target_msg_id": target_msg_id, "panel_msg_id": state["panel_msg_id"]}
             
-            # Refresh Control Panel Interface
             try:
                 await client.edit_message_text(
                     chat_id=message.chat.id,
@@ -131,10 +130,11 @@ async def handle_direct_forward(client: Client, message: Message):
                     text=_build_panel_text(data),
                     reply_markup=_build_panel_markup(target_msg_id)
                 )
-            except: pass
+            except Exception as e:
+                print(f"Panel Refresh Error: {e}")
+            return
         return
 
-    # Database Entry Logic for tracking forwarded data
     db = client.mongodb
     post_time = datetime.now().strftime("%I:%M %p")
     raw_caption = message.caption or message.text or "ɴᴏ ᴄᴀᴘᴛɪᴏɴ"
@@ -168,17 +168,21 @@ async def handle_direct_forward(client: Client, message: Message):
 # PART 3 — RE-ENGINEERED CALLBACK INTERACTION LAYER
 # ═══════════════════════════════════════════════════════════
 
-@Client.on_callback_query(filters.regex(r"^inst_(\w+)_(.+)$"))
+@Client.on_callback_query(filters.regex(r"^inst_(\w+)_(.+)$"), group=-1)
 async def on_panel_click(client: Client, cq: CallbackQuery):
+    # Core fix: Answer callback query instantly to kill the browsing loop
+    try: await cq.answer()
+    except: pass
+    
     action = cq.match.group(1)
     target_msg_id = cq.match.group(2)
     admin_id = cq.from_user.id
     
     if action == "sync":
-        await cq.answer("🔄 sʏɴᴄɪɴɢ...", show_alert=False)
         db = client.mongodb
         data = await db.db["live_edits"].find_one({"msg_id": target_msg_id})
-        if not data: return await cq.answer("❌ ᴅᴀᴛᴀ ɴᴏᴛ ꜰᴏᴜɴᴅ!", show_alert=True)
+        if not data: 
+            return await cq.answer("❌ ᴅᴀᴛᴀ ɴᴏᴛ ꜰᴏᴜɴᴅ!", show_alert=True)
         
         chat_id = data["chat_id"]
         live_msg_id = data["live_msg_id"]
@@ -208,9 +212,9 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
                     await client.edit_message_text(chat_id=chat_id, message_id=live_msg_id, text=caption, reply_markup=markup)
                 except MessageNotModified:
                     await client.edit_message_reply_markup(chat_id=chat_id, message_id=live_msg_id, reply_markup=markup)
-            await cq.answer("🚀 ʟɪᴠᴇ sʏɴᴄ sᴜᴄᴄᴇssꜰᴜʟ!", show_alert=True)
+            await client.send_message(chat_id=cq.message.chat.id, text="🚀 ʟɪᴠᴇ sʏɴᴄ sᴜᴄᴄᴇssꜰᴜʟ!")
         except Exception as e:
-            await cq.answer(f"❌ sʏɴᴄ ꜰᴀɪʟᴇᴅ: {str(e)[:40]}", show_alert=True)
+            await client.send_message(chat_id=cq.message.chat.id, text=f"❌ sʏɴᴄ ꜰᴀɪʟᴇᴅ: {str(e)[:50]}")
         return
 
     _edit_states[admin_id] = {
@@ -218,7 +222,6 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
         "panel_msg_id": cq.message.id,
         "action": f"edit_{action}"
     }
-    await cq.answer()
     
     prompts = {
         "title": "<blockquote>⌨️ ᴘʟᴇᴀsᴇ sᴇɴᴅ ʏᴏᴜʀ ɴᴇᴡ ᴛɪᴛʟᴇ...</blockquote>",
@@ -230,18 +233,22 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
     cancel_markup = InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ ᴛᴏ ᴍᴇɴᴜ", callback_data=f"inst_cancel_{target_msg_id}")]])
     await cq.message.edit_text(text=prompts.get(action, "<blockquote>⌨️ ᴘʟᴇᴀsᴇ sᴇɴᴅ...</blockquote>"), reply_markup=cancel_markup)
 
-@Client.on_callback_query(filters.regex(r"^inst_cancel_(.+)$"))
+@Client.on_callback_query(filters.regex(r"^inst_cancel_(.+)$"), group=-1)
 async def on_input_cancel(client: Client, cq: CallbackQuery):
+    try: await cq.answer()
+    except: pass
+    
     target_msg_id = cq.match.group(1)
     _edit_states.pop(cq.from_user.id, None)
-    await cq.answer()
     
     db = client.mongodb
     data = await db.db["live_edits"].find_one({"msg_id": target_msg_id}) or {}
     await cq.message.edit_text(text=_build_panel_text(data), reply_markup=_build_panel_markup(target_msg_id))
 
-@Client.on_callback_query(filters.regex("^inst_home$"))
+@Client.on_callback_query(filters.regex("^inst_home$"), group=-1)
 async def on_home_click(client: Client, cq: CallbackQuery):
+    try: await cq.answer()
+    except: pass
+    
     _edit_states.pop(cq.from_user.id, None)
-    await cq.answer()
     await cq.message.edit_text("<blockquote>🏠 ᴡᴇʟᴄᴏᴍᴇ ʙᴀᴄᴋ ᴛᴏ ʜᴏᴍᴇ ᴍᴇɴᴜ</blockquote>")

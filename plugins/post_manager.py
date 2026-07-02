@@ -83,18 +83,20 @@ async def _safe_get_db(client: Client):
 # chahiye, Python ka "or" nahi.
 @Client.on_message(filters.private & (filters.forwarded | filters.incoming), group=-100)
 async def handle_direct_forward(client: Client, message: Message):
+    log = client.LOGGER(__name__, client.name)
     admins = getattr(client, "admins", [])
 
-    # DEBUG LOG: taaki agle baar turant pata chale forward detect hua ya
-    # admin-check pe hi silently ruk gaya (pehle yahan koi log hi nahi tha)
-    print(f"[post_manager] message received from user_id={message.from_user.id} | admins={admins}")
+    # DEBUG LOG: pehle yahan print() tha jiska output is container mein
+    # kabhi dikhta hi nahi tha (buffered/invisible) — ab client.LOGGER use
+    # kar rahe hain jo guaranteed dikhta hai.
+    log.info(f"[post_manager] message received from user_id={message.from_user.id} | admins={admins}")
 
     if message.from_user.id not in admins:
-        print(f"[post_manager] IGNORED — user_id={message.from_user.id} is NOT in admins list")
+        log.info(f"[post_manager] IGNORED — user_id={message.from_user.id} is NOT in admins list")
         return
 
     chat_id, msg_id = None, None
-    
+
     if message.forward_from_chat and message.forward_from_chat.type == "channel":
         chat_id = message.forward_from_chat.id
         msg_id = message.forward_from_message_id
@@ -105,18 +107,21 @@ async def handle_direct_forward(client: Client, message: Message):
                 chat_id = parts[-2]
                 msg_id = int(parts[-1].split("?")[0])
                 if chat_id.isdigit(): chat_id = int(f"-100{chat_id}")
-            except: pass
+            except Exception as e:
+                log.info(f"[post_manager] Failed to parse t.me link: {e}")
 
-    print(f"[post_manager] extracted chat_id={chat_id} msg_id={msg_id} forward_from_chat={message.forward_from_chat}")
+    log.info(f"[post_manager] extracted chat_id={chat_id} msg_id={msg_id} forward_from_chat={message.forward_from_chat}")
 
     if not chat_id or not msg_id:
-        if message.text and message.text.startswith("/"): return
-        
+        if message.text and message.text.startswith("/"):
+            log.info("[post_manager] Message is a command, ignoring (not a forward/link).")
+            return
+
         state = _edit_states.get(message.from_user.id)
         if state and state.get("action"):
             action = state["action"]
             target_msg_id = state["target_msg_id"]
-            
+
             db = await _safe_get_db(client)
             data = {}
             if db:
@@ -124,8 +129,9 @@ async def handle_direct_forward(client: Client, message: Message):
                     # Multi-structure connection check
                     collection = db.db["live_edits"] if hasattr(db, "db") else db["live_edits"]
                     data = await collection.find_one({"msg_id": target_msg_id}) or {}
-                except: pass
-            
+                except Exception as e:
+                    log.info(f"[post_manager] DB find_one failed while in edit-state '{action}': {e}")
+
             if not data: data["msg_id"] = target_msg_id
 
             if action == "edit_title" and message.text:
@@ -147,13 +153,16 @@ async def handle_direct_forward(client: Client, message: Message):
                 try:
                     collection = db.db["live_edits"] if hasattr(db, "db") else db["live_edits"]
                     await collection.update_one({"msg_id": target_msg_id}, {"$set": data}, upsert=True)
-                except: pass
-            
-            try: await message.delete()
-            except: pass
-            
+                except Exception as e:
+                    log.info(f"[post_manager] DB update_one failed while saving edit-state '{action}': {e}")
+
+            try:
+                await message.delete()
+            except Exception as e:
+                log.info(f"[post_manager] Could not delete user's edit-input message: {e}")
+
             _edit_states[message.from_user.id] = {"target_msg_id": target_msg_id, "panel_msg_id": state["panel_msg_id"]}
-            
+
             try:
                 await client.edit_message_text(
                     chat_id=message.chat.id,
@@ -161,18 +170,23 @@ async def handle_direct_forward(client: Client, message: Message):
                     text=_build_panel_text(data),
                     reply_markup=_build_panel_markup(target_msg_id)
                 )
-            except: pass
+            except Exception as e:
+                log.info(f"[post_manager] Failed to edit panel message after '{action}' update: {e}")
             message.stop_propagation()
+        else:
+            log.info("[post_manager] Not a forward/link and no active edit-state — nothing to do.")
         return
+
+    log.info(f"[post_manager] Valid forward/link detected. Building panel for chat_id={chat_id} msg_id={msg_id}")
 
     db = await _safe_get_db(client)
     post_time = datetime.now().strftime("%I:%M %p")
     raw_caption = message.caption or message.text or "ɴᴏ ᴄᴀᴘᴛɪᴏɴ"
     title = raw_caption[:40].replace("\n", " ")
-    
+
     unique_key = f"{chat_id}_{msg_id}"
     link = await _generate_batch_link(client, chat_id, msg_id)
-    
+
     post_data = {
         "msg_id": unique_key,
         "chat_id": chat_id,
@@ -184,18 +198,27 @@ async def handle_direct_forward(client: Client, message: Message):
         "custom_buttons": [],
         "link": link
     }
-    
+
     if db:
         try:
             collection = db.db["live_edits"] if hasattr(db, "db") else db["live_edits"]
             await collection.update_one({"msg_id": unique_key}, {"$set": post_data}, upsert=True)
-        except: pass
-        
-    res = await message.reply_text(
-        text=_build_panel_text(post_data),
-        reply_markup=_build_panel_markup(unique_key)
-    )
-    
+            log.info(f"[post_manager] Saved post_data to DB for key={unique_key}")
+        except Exception as e:
+            log.info(f"[post_manager] DB save FAILED for key={unique_key}: {e}")
+    else:
+        log.info("[post_manager] WARNING: _safe_get_db(client) returned None — no DB attribute found on client!")
+
+    try:
+        res = await message.reply_text(
+            text=_build_panel_text(post_data),
+            reply_markup=_build_panel_markup(unique_key)
+        )
+        log.info(f"[post_manager] Panel sent successfully, panel_msg_id={res.id}")
+    except Exception as e:
+        log.info(f"[post_manager] FAILED to send panel reply: {e}")
+        return
+
     _edit_states[message.from_user.id] = {"target_msg_id": unique_key, "panel_msg_id": res.id}
     message.stop_propagation()
 
@@ -205,9 +228,10 @@ async def handle_direct_forward(client: Client, message: Message):
 
 @Client.on_callback_query(filters.regex(r"^inst_(\w+)_(.+)$"), group=-100)
 async def on_panel_click(client: Client, cq: CallbackQuery):
+    log = client.LOGGER(__name__, client.name)
     # CRITICAL FIX 1: Answer instantly BEFORE doing any DB task to kill browsing bar
     try: await cq.answer()
-    except: pass
+    except Exception as e: log.info(f"[post_manager] cq.answer() failed: {e}")
 
     # CRITICAL FIX: is pyrogram build mein CallbackQuery.match attribute exist
     # nahi karta (AttributeError: 'CallbackQuery' object has no attribute 'match').
@@ -218,7 +242,7 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
     action = m.group(1)
     target_msg_id = m.group(2)
     admin_id = cq.from_user.id
-    
+
     if action == "sync":
         db = await _safe_get_db(client)
         data = None
@@ -226,26 +250,27 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
             try:
                 collection = db.db["live_edits"] if hasattr(db, "db") else db["live_edits"]
                 data = await collection.find_one({"msg_id": target_msg_id})
-            except: pass
-            
-        if not data: 
+            except Exception as e:
+                log.info(f"[post_manager] sync: DB find_one failed: {e}")
+
+        if not data:
             return await cq.message.reply_text("❌ ᴅᴀᴛᴀ ɴᴏᴛ ꜰᴏᴜɴᴅ ɪɴ ᴅᴀᴛᴀʙᴀsᴇ!")
-        
+
         chat_id = data["chat_id"]
         live_msg_id = data["live_msg_id"]
         caption = data["custom_caption"]
         banner = data["custom_banner"]
         custom_btns = data.get("custom_buttons", [])
-        
+
         buttons = []
         if custom_btns:
             for btn in custom_btns:
                 buttons.append([InlineKeyboardButton(btn["text"], url=btn["url"])])
         else:
             buttons.append([InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url=data.get("link"))])
-            
+
         markup = InlineKeyboardMarkup(buttons)
-        
+
         try:
             if banner:
                 await client.edit_message_media(
@@ -261,6 +286,7 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
                     await client.edit_message_reply_markup(chat_id=chat_id, message_id=live_msg_id, reply_markup=markup)
             await cq.message.reply_text("🚀 ʟɪᴠᴇ sʏɴᴄ sᴜᴄᴄᴇssꜰᴜʟ!")
         except Exception as e:
+            log.info(f"[post_manager] sync FAILED: {e}")
             await cq.message.reply_text(f"❌ sʏɴᴄ ꜰᴀɪʟᴇᴅ: {str(e)[:50]}")
         return
 
@@ -269,16 +295,16 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
         "panel_msg_id": cq.message.id,
         "action": f"edit_{action}"
     }
-    
+
     prompts = {
         "title": "<blockquote>⌨️ ᴘʟᴇᴀsᴇ sᴇɴᴅ ʏᴏᴜʀ ɴᴇᴡ ᴛɪᴛʟᴇ...</blockquote>",
         "caption": "<blockquote>⌨️ ᴘʟᴇᴀsᴇ sᴇɴᴅ ʏᴏᴜʀ ɴᴇᴡ ᴄᴀᴘᴛɪᴏɴ...</blockquote>",
         "banner": "<blockquote>🖼️ ᴘʟᴇᴀsᴇ sᴇɴᴅ ʏᴏᴜʀ ɴᴇᴡ ʙᴀɴɴᴇʀ ᴘʜᴏᴛᴏ ᴏʀ ᴜʀʟ...</blockquote>",
         "button": "<blockquote>🔗 ᴘʟᴇᴀsᴇ sᴇɴᴅ ᴜʀʟ ʙᴜᴛᴛᴏɴs ɪɴ ꜰᴏʀᴍᴀᴛ:\n\n<code>Text 1 || Link 1\nText 2 || Link 2</code></blockquote>"
     }
-    
+
     cancel_markup = InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ ᴛᴏ ᴍᴇɴᴜ", callback_data=f"inst_cancel_{target_msg_id}")]])
-    
+
     # CRITICAL FIX 2: If database was empty, show fallback text instead of locking up
     db = await _safe_get_db(client)
     data = {}
@@ -286,17 +312,19 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
         try:
             collection = db.db["live_edits"] if hasattr(db, "db") else db["live_edits"]
             data = await collection.find_one({"msg_id": target_msg_id}) or {}
-        except: pass
-        
+        except Exception as e:
+            log.info(f"[post_manager] on_panel_click: DB find_one failed: {e}")
+
     try:
         await cq.message.edit_text(text=prompts.get(action, "<blockquote>⌨️ ᴘʟᴇᴀsᴇ sᴇɴᴅ...</blockquote>"), reply_markup=cancel_markup)
-    except:
-        pass
+    except Exception as e:
+        log.info(f"[post_manager] on_panel_click: edit_text failed: {e}")
 
 @Client.on_callback_query(filters.regex(r"^inst_cancel_(.+)$"), group=-100)
 async def on_input_cancel(client: Client, cq: CallbackQuery):
+    log = client.LOGGER(__name__, client.name)
     try: await cq.answer()
-    except: pass
+    except Exception as e: log.info(f"[post_manager] cancel: cq.answer() failed: {e}")
 
     # CRITICAL FIX: cq.match yahan bhi exist nahi karta — re.match se parse karo
     m = re.match(r"^inst_cancel_(.+)$", cq.data)
@@ -304,20 +332,22 @@ async def on_input_cancel(client: Client, cq: CallbackQuery):
         return
     target_msg_id = m.group(1)
     _edit_states.pop(cq.from_user.id, None)
-    
+
     db = await _safe_get_db(client)
     data = {}
     if db:
         try:
             collection = db.db["live_edits"] if hasattr(db, "db") else db["live_edits"]
             data = await collection.find_one({"msg_id": target_msg_id}) or {}
-        except: pass
+        except Exception as e:
+            log.info(f"[post_manager] cancel: DB find_one failed: {e}")
     await cq.message.edit_text(text=_build_panel_text(data), reply_markup=_build_panel_markup(target_msg_id))
 
 @Client.on_callback_query(filters.regex("^inst_home$"), group=-100)
 async def on_home_click(client: Client, cq: CallbackQuery):
+    log = client.LOGGER(__name__, client.name)
     try: await cq.answer()
-    except: pass
-    
+    except Exception as e: log.info(f"[post_manager] home: cq.answer() failed: {e}")
+
     _edit_states.pop(cq.from_user.id, None)
     await cq.message.edit_text("<blockquote>🏠 ᴡᴇʟᴄᴏᴍê ʙᴀᴄᴋ ᴛᴏ ʜᴏᴍᴇ ᴍᴇɴᴜ</blockquote>")

@@ -96,9 +96,6 @@ def _build_category_buttons(batch_id: str) -> InlineKeyboardMarkup:
 async def _notify_admins(client: Client, batch_id: str, first_message: Message, file_count: int):
     admins = getattr(client, "admins", [])
     if not admins:
-        client.LOGGER(__name__, client.name).warning(
-            f"[post_manager] Batch {batch_id} detect hua but admins list khaali hai!"
-        )
         return
 
     text = _build_preview_text(batch_id, file_count, first_message)
@@ -110,10 +107,8 @@ async def _notify_admins(client: Client, batch_id: str, first_message: Message, 
                 await first_message.copy(chat_id=admin_id, caption=text, reply_markup=markup)
             else:
                 await client.send_message(chat_id=admin_id, text=text, reply_markup=markup)
-        except Exception as e:
-            client.LOGGER(__name__, client.name).warning(
-                f"[post_manager] Admin {admin_id} ko notify karne me error: {e}"
-            )
+        except Exception:
+            pass
 
 async def _finalize_batch(client: Client, media_group_id):
     await asyncio.sleep(DEBOUNCE_SECONDS)
@@ -189,7 +184,7 @@ def _build_channel_buttons(batch_id: str, category: str, channels: list, selecte
 
     if not channels:
         buttons.append([InlineKeyboardButton(
-            "⚠️ ɪs ᴄᴀᴛᴇɢᴏʀʏ ᴍᴇ ᴋᴏɪ ᴄʜᴀɴɴᴇʟ ɴᴀʜɪ",
+            "⚠️ ɪs ᴄᴀᴛᴇɢᴏʀ宿 ᴍᴇ ᴋᴏɪ ᴄʜᴀɴɴᴇʟ ɴᴀʜɪ",
             callback_data="pm_noop"
         )])
 
@@ -290,7 +285,7 @@ async def on_back_to_category(client: Client, cq: CallbackQuery):
             )
         else:
             await cq.message.edit_text(
-                "<blockquote>⬇️ ᴄᴀᴛᴇɢᴏʀʏ ᴄʜᴜɴᴏ:</blockquote>",
+                "<blockquote>⬇️ ᴄᴀᴛᴇɢᴏʀᴏ ᴄʜᴜɴᴏ:</blockquote>",
                 reply_markup=markup
             )
     except Exception:
@@ -358,8 +353,8 @@ async def on_send_post(client: Client, cq: CallbackQuery):
                 if btn_text and btn_url:
                     buttons.append([InlineKeyboardButton(btn_text, url=btn_url)])
                     custom_btn_added = True
-        except Exception as e:
-            client.LOGGER(__name__, client.name).warning(f"[post_manager] Custom button check error: {e}")
+        except Exception:
+            pass
 
     if not custom_btn_added:
         buttons.append([InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url=link)])
@@ -393,11 +388,9 @@ async def on_send_post(client: Client, cq: CallbackQuery):
             channel_message_map[str(ch_id)] = sent_msg.id
         except FloodWait as e:
             await asyncio.sleep(e.value if hasattr(e, "value") else e.x)
-        except Exception as e:
+        except Exception:
             failed_channels.append(str(ch_id))
-            client.LOGGER(__name__, client.name).warning(f"[post_manager] Post failed {ch_id}: {e}")
 
-    # FORCE DATABASE SYNC MODIFICATION FOR THE LIST DISPLAY
     if db:
         try:
             await db.db["recent_batches"].update_one(
@@ -414,8 +407,8 @@ async def on_send_post(client: Client, cq: CallbackQuery):
                     {"$set": {"channel_message_map": channel_message_map}},
                     upsert=True
                 )
-        except Exception as db_err:
-            client.LOGGER(__name__, client.name).error(f"[DATABASE ERROR] Force sync failed: {db_err}")
+        except Exception:
+            pass
 
     result_text = f"<blockquote>✓ ᴘᴏsᴛᴇᴅ ᴛᴏ {posted_count}/{len(selected_channels)} ᴄʜᴀɴɴᴇls!</blockquote>"
     if failed_channels:
@@ -531,7 +524,7 @@ async def on_forward_category_select(client: Client, cq: CallbackQuery):
         await cq.message.edit_text("🚀 **SUCCESS!!** Post ka Banner, Caption aur Button safely update ho gaya hai, aur **View Count 100% safe hai!**")
 
     except Exception as e:
-        await cq.message.edit_text(f"❌ **Error:** `{str(e)}` \n\nCheck karo bot channel me admin hai ya nahi aur edit permissions enabled hain.")
+        await cq.message.edit_text(f"❌ **Error:** `{str(e)}` \n\nCheck karo bot channel me admin hai ya nahi.")
 
 
 @Client.on_callback_query(filters.regex("^pm_fwdcancel$"))
@@ -573,7 +566,8 @@ async def pm_browse_cat(client: Client, cq: CallbackQuery):
         try:
             cursor = db.db["recent_batches"].find({"category": cat, "status": "posted"}).sort("_id", -1).limit(10)
             batches = await cursor.to_list(length=10)
-        except Exception: pass
+        except Exception: 
+            pass
 
     if batches:
         lines = [
@@ -611,7 +605,8 @@ async def pm_view_posted_batch(client: Client, cq: CallbackQuery):
     await cq.answer()
     db = client.mongodb
     batch = await db.db["recent_batches"].find_one({"batch_id": batch_id})
-    if not batch: return await cq.answer("✗ Batch data not found!", show_alert=True)
+    if not batch: 
+        return await cq.answer("✗ Batch data not found!", show_alert=True)
 
     lines = [
         "<blockquote>⚙️ ᴍᴀɴᴀɢᴇ ᴘᴏsᴛᴇᴅ ʙᴀᴛᴄʜ</blockquote>",
@@ -633,13 +628,15 @@ async def pm_full_sync_handler(client: Client, cq: CallbackQuery):
     batch_id = cq.data.split("pm_full_sync_#")[1]
     db = client.mongodb
     batch = await db.db["recent_batches"].find_one({"batch_id": batch_id})
-    if not batch: return await cq.answer("✗ Batch not found!", show_alert=True)
+    if not batch: 
+        return await cq.answer("✗ Batch not found!", show_alert=True)
 
     category = batch.get("category")
     posted_map = await db.db["posted_message_ids"].find_one({"batch_id": batch_id}) or {}
     msg_ids_map = posted_map.get("channel_message_map", {})
 
-    if not msg_ids_map: return await cq.answer("⚠️ No active channel post records found!", show_alert=True)
+    if not msg_ids_map: 
+        return await cq.answer("⚠️ No active channel post records found!", show_alert=True)
 
     await cq.answer("🔄 Updating posts safely...", show_alert=False)
     template = await db.get_post_template(category) or {}
@@ -654,7 +651,8 @@ async def pm_full_sync_handler(client: Client, cq: CallbackQuery):
         if tmpl and tmpl.get("custom_button_text") and tmpl.get("custom_button_url"):
             buttons.append([InlineKeyboardButton(tmpl["custom_button_text"], url=tmpl["custom_button_url"])])
             custom_btn_added = True
-    except Exception: pass
+    except Exception: 
+        pass
 
     if not custom_btn_added:
         buttons.append([InlineKeyboardButton("📥 ᴅᴏᴡɴʟᴏᴀᴅ", url=batch.get("link"))])
@@ -677,6 +675,7 @@ async def pm_full_sync_handler(client: Client, cq: CallbackQuery):
                 except MessageNotModified:
                     await client.edit_message_reply_markup(chat_id=int(ch_id_str), message_id=int(msg_id), reply_markup=new_markup)
                 success_count += 1
-        except Exception: pass
+        except Exception: 
+            pass
 
-    await cq.answer(f"🚀 Safe Sync Complete! {success_count} posts updated (Views Safe).", show_alert=True)V
+    await cq.answer(f"🚀 Safe Sync Complete! {success_count} posts updated (Views Safe).", show_alert=True)

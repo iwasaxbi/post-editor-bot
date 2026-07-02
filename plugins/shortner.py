@@ -63,30 +63,33 @@ async def shortner_panel(client, query_or_message):
     if shortner_enabled:
         try:
             test_response = requests.get(f"https://{short_url}/api?api={short_api}&url=https://google.com&alias=test", timeout=5)
-            status = "✓ ᴡᴏʀᴋɪɴɢ" if test_response.status_code == 200 else "✗ ɴᴏᴛ ᴡᴏʀᴋɪɴɢ"
+            status = "✓ ᴏɴʟɪɴᴇ" if test_response.status_code == 200 else "✗ ᴏꜰꜰʟɪɴᴇ"
         except:
-            status = "✗ ɴᴏᴛ ᴡᴏʀᴋɪɴɢ"
+            status = "✗ ᴏꜰꜰʟɪɴᴇ"
     else:
         status = "✗ ᴅɪsᴀʙʟᴇᴅ"
     
     enabled_text = "✓ ᴇɴᴀʙʟᴇᴅ" if shortner_enabled else "✗ ᴅɪsᴀʙʟᴇᴅ"
-    toggle_text = "✗ ᴏғғ" if shortner_enabled else "✓ ᴏɴ"
+    toggle_text = "✗ ᴏꜰꜰ" if shortner_enabled else "✓ ᴏɴ"
     
-    msg = f"""<blockquote>✦ 𝗦𝗛𝗢𝗥𝗧𝗡𝗘𝗥 𝗦𝗘𝗧𝗧𝗜𝗡𝗚𝗦</blockquote>
-**<u>ᴄᴜʀʀᴇɴᴛ ꜱᴇᴛᴛɪɴɢꜱ:</u>**
-<blockquote>›› **ꜱʜᴏʀᴛɴᴇʀ ꜱᴛᴀᴛᴜꜱ:** {enabled_text}
-›› **ꜱʜᴏʀᴛɴᴇʀ ᴜʀʟ:** `{short_url}`
-›› **ꜱʜᴏʀᴛɴᴇʀ ᴀᴘɪ:** `{short_api}`</blockquote> 
-<blockquote>›› **ᴛᴜᴛᴏʀɪᴀʟ ʟɪɴᴋ:** `{tutorial_link}`
-›› **ᴀᴘɪ ꜱᴛᴀᴛᴜꜱ:** {status}</blockquote>
-
-<blockquote>**≡ ᴜꜱᴇ ᴛʜᴇ ʙᴜᴛᴛᴏɴꜱ ʙᴇʟᴏᴡ ᴛᴏ ᴄᴏɴꜰɪɢᴜʀᴇ ʏᴏᴜʀ ꜱʜᴏʀᴛɴᴇʀ ꜱᴇᴛᴛɪɴɢꜱ!**</blockquote>"""
+    msg = (
+        f"◈ <b>ꜱʜᴏʀᴛɴᴇʀ ꜱᴇᴛᴛɪɴɢꜱ</b> ◈\n"
+        f"━━━━━━━━━━━━━━\n"
+        f"➣ <b>ꜱᴛᴀᴛᴜꜱ :</b> {enabled_text}\n"
+        f"➣ <b>ᴜʀʟ    :</b> <code>{short_url}</code>\n"
+        f"➣ <b>ᴀᴘɪ    :</b> <code>{short_api[:10]}****</code>\n"
+        f"━━━━━━━━━━━━━━\n"
+        f"➣ <b>ᴛᴜᴛᴏʀɪᴀʟ :</b> <code>{tutorial_link}</code>\n"
+        f"➣ <b>ᴀᴘɪ ʀᴇꜱᴘ :</b> {status}\n"
+        f"━━━━━━━━━━━━━━\n\n"
+        f" ❝ ᴜꜱᴇ ᴛʜᴇ ʙᴇʟᴏᴡ ʙᴜᴛᴛᴏɴꜱ ᴛᴏ ᴄᴏɴꜰɪɢᴜʀᴇ ꜱᴇᴛᴛɪɴɢꜱ ❞"
+    )
     
     reply_markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton(f'• {toggle_text} ꜱʜᴏʀᴛɴᴇʀ •', 'toggle_shortner'), InlineKeyboardButton('• ᴀᴅᴅ ꜱʜᴏʀᴛɴᴇʀ •', 'add_shortner')],
-        [InlineKeyboardButton('• ꜱᴇᴛ ᴛᴜᴛᴏʀɪᴀʟ ʟɪɴᴋ •', 'set_tutorial_link')],
-        [InlineKeyboardButton('• ᴛᴇꜱᴛ ꜱʜᴏʀᴛɴᴇʀ •', 'test_shortner')],
-        [InlineKeyboardButton('◂ ʙᴀᴄᴋ ᴛᴏ ꜱᴇᴛᴛɪɴɢꜱ', 'settings')] if hasattr(query_or_message, 'message') else []
+        [InlineKeyboardButton(f'【 {toggle_text} ꜱʜᴏʀᴛɴᴇʀ 】', 'toggle_shortner'), InlineKeyboardButton('【 ᴀᴅᴅ ꜱʜᴏʀᴛɴᴇʀ 】', 'add_shortner')],
+        [InlineKeyboardButton('『 ꜱᴇᴛ ᴛᴜᴛᴏʀɪᴀʟ ʟɪɴᴋ 』', 'set_tutorial_link')],
+        [InlineKeyboardButton('◂ ᴛᴇꜱᴛ ꜱʜᴏʀᴛɴᴇʀ ▸', 'test_shortner')],
+        [InlineKeyboardButton('≪ ʙᴀᴄᴋ ᴛᴏ ꜱᴇᴛᴛɪɴɢꜱ', 'settings')] if hasattr(query_or_message, 'message') else []
     ])
     
     image_url = MESSAGES.get("SHORT", "https://telegra.ph/file/8aaf4df8c138c6685dcee-05d3b183d4978ec347.jpg")
@@ -141,15 +144,14 @@ async def add_shortner(client: Client, query: CallbackQuery):
     current_url = getattr(client, 'short_url', SHORT_URL)
     current_api = getattr(client, 'short_api', SHORT_API)
     
-    msg = f"""<blockquote>**ꜱᴇᴛ ꜱʜᴏʀᴛɴᴇʀ ꜱᴇᴛᴛɪɴɢꜱ:**</blockquote>
-**ᴄᴜʀʀᴇɴᴛ ꜱᴇᴛᴛɪɴɢꜱ:**
-• **ᴜʀʟ:** `{current_url}`
-• **ᴀᴘɪ:** `{current_api[:20]}...`
-
-__<blockquote>**≡ ꜱᴇɴᴅ ɴᴇᴡ ꜱʜᴏʀᴛɴᴇʀ ᴜʀʟ ᴀɴᴅ ᴀᴘɪ ɪɴ ᴛʜɪꜱ ꜰᴏʀᴍᴀᴛ ɪɴ ᴛʜᴇ ɴᴇxᴛ 60 ꜱᴇᴄᴏɴᴅꜱ!**</blockquote>__
-
-**ꜰᴏʀᴍᴀᴛ:** `ᴜʀʟ ᴀᴘɪ`
-**ᴇxᴀᴍᴘʟᴇ:** `inshorturl.com 9435894656863495834957348`"""
+    msg = (
+        f"◈ <b>ꜱᴇᴛ ꜱʜᴏʀᴛɴᴇʀ ꜱᴇᴛᴛɪɴɢꜱ</b> ◈\n"
+        f"━━━━━━━━━━━━━━\n"
+        f"• ᴜʀʟ : <code>{current_url}</code>\n"
+        f"• ᴀᴘɪ : <code>{current_api[:10]}****</code>\n"
+        f"━━━━━━━━━━━━━━\n\n"
+        f" ❝ ꜱᴇɴᴅ ɴᴇᴡ ᴜʀʟ ᴀɴᴅ ᴀᴘɪ ɪɴ ꜰᴏʀᴍᴀᴛ: <code>ᴜʀʟ ᴀᴘɪ</code> ❞"
+    )
     
     await query.message.edit_text(msg)
     try:
@@ -171,16 +173,16 @@ __<blockquote>**≡ ꜱᴇɴᴅ ɴᴇᴡ ꜱʜᴏʀᴛɴᴇʀ ᴜʀʟ ᴀɴᴅ �
                 await client.mongodb.update_shortner_setting('short_url', new_url)
                 await client.mongodb.update_shortner_setting('short_api', new_api)
                 
-                await query.message.edit_text(f"**✓ ꜱʜᴏʀᴛɴᴇʀ ꜱᴇᴛᴛɪɴɢꜱ ᴜᴘᴅᴀᴛᴇᴅ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ!**\n\n**ɴᴇᴡ ᴜʀʟ:** `{new_url}`\n**ɴᴇᴡ ᴀᴘɪ:** `{new_api[:20]}...`", 
+                await query.message.edit_text(f"**✓ ᴜᴘᴅᴀᴛᴇᴅ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ!**\n\n**ɴᴇᴡ ᴜʀʟ:** `{new_url}`", 
                                             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'shortner')]]))
             else:
-                await query.message.edit_text("**✗ ɪɴᴠᴀʟɪᴅ ꜰᴏʀᴍᴀᴛ! ᴘʟᴇᴀꜱᴇ ᴄʜᴇᴄᴋ ᴜʀʟ ᴀɴᴅ ᴀᴘɪ ᴋᴇʏ.**", 
+                await query.message.edit_text("**✗ ɪɴᴠᴀʟɪᴅ ꜰᴏʀᴍᴀᴛ!**", 
                                             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'shortner')]]))
         else:
-            await query.message.edit_text("**✗ ɪɴᴠᴀʟɪᴅ ꜰᴏʀᴍᴀᴛ! ᴘʟᴇᴀꜱᴇ ᴜꜱᴇ: `ᴜʀʟ ᴀᴘɪ`**", 
+            await query.message.edit_text("**✗ ɪɴᴠᴀʟɪᴅ ꜰᴏʀᴍᴀᴛ!**", 
                                         reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'shortner')]]))
     except ListenerTimeout:
-        await query.message.edit_text("**⏰ ᴛɪᴍᴇᴏᴜᴛ! ᴛʀʏ ᴀɢᴀɪɴ.**", 
+        await query.message.edit_text("**⏰ ᴛɪᴍᴇᴏᴜᴛ!**", 
                                     reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'shortner')]]))
 
 #===============================================================#
@@ -193,11 +195,13 @@ async def set_tutorial_link(client: Client, query: CallbackQuery):
     await query.answer()
         
     current_tutorial = getattr(client, 'tutorial_link', "https://t.me/How_to_Download_7x/26")
-    msg = f"""<blockquote>**ꜱᴇᴛ ᴛᴜᴛᴏʀɪᴀʟ ʟɪɴᴋ:**</blockquote>
-**ᴄᴜʀʀᴇɴᴛ ᴛᴜᴛᴏʀɪᴀʟ:** `{current_tutorial}`
-
-__ꜱᴇɴᴅ ᴛʜᴇ ɴᴇᴡ ᴛᴜᴛᴏʀɪᴀʟ ʟɪɴᴋ ɪɴ ᴛʜᴇ ɴᴇxᴛ 60 ꜱᴇᴄᴏɴᴅꜱ!__
-**ᴇxᴀᴍᴘʟᴇ:** `https://t.me/How_to_Download_7x/26`"""
+    msg = (
+        f"◈ <b>ꜱᴇᴛ ᴛᴜᴛᴏʀɪᴀʟ ʟɪɴᴋ</b> ◈\n"
+        f"━━━━━━━━━━━━━━\n"
+        f"• ᴄᴜʀʀᴇɴᴛ : <code>{current_tutorial}</code>\n"
+        f"━━━━━━━━━━━━━━\n\n"
+        f" ❝ ꜱᴇɴᴅ ᴛʜᴇ ɴᴇᴡ ᴛᴜᴛᴏʀɪᴀʟ ʟɪɴᴋ ❞"
+    )
     
     await query.message.edit_text(msg)
     try:
@@ -208,13 +212,13 @@ __ꜱᴇɴᴅ ᴛʜᴇ ɴᴇᴡ ᴛᴜᴛᴏʀɪᴀʟ ʟɪɴᴋ ɪɴ ᴛʜᴇ ɴ
             client.tutorial_link = new_tutorial
             # Save to database
             await client.mongodb.update_shortner_setting('tutorial_link', new_tutorial)
-            await query.message.edit_text(f"**✓ ᴛᴜᴛᴏʀɪᴀʟ ʟɪɴᴋ ᴜᴘᴅᴀᴛᴇᴅ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ!**", 
+            await query.message.edit_text(f"**✓ ᴜᴘᴅᴀᴛᴇᴅ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ!**", 
                                         reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'shortner')]]))
         else:
-            await query.message.edit_text("**✗ ɪɴᴠᴀʟɪᴅ ʟɪɴᴋ ꜰᴏʀᴍᴀᴛ! ᴍᴜꜱᴛ ꜱᴛᴀʀᴛ ᴡɪᴛʜ https:// ᴏʀ http://**", 
+            await query.message.edit_text("**✗ ɪɴᴠᴀʟɪᴅ ʟɪɴᴋ ꜰᴏʀᴍᴀᴛ!**", 
                                         reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'shortner')]]))
     except ListenerTimeout:
-        await query.message.edit_text("**⏰ ᴛɪᴍᴇᴏᴜᴛ! ᴛʀʏ ᴀɢᴀɪɴ.**", 
+        await query.message.edit_text("**⏰ ᴛɪᴍᴇᴏᴜᴛ!**", 
                                     reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'shortner')]]))
 
 #===============================================================#
@@ -226,7 +230,7 @@ async def test_shortner(client: Client, query: CallbackQuery):
     
     await query.answer()
         
-    await query.message.edit_text("**🔄 ᴛᴇꜱᴛɪɴɢ ꜱʜᴏʀᴛɴᴇʀ...**")
+    await query.message.edit_text("**🔄 ᴛᴇꜱᴛɪɴɢ...**")
     
     short_url = getattr(client, 'short_url', SHORT_URL)
     short_api = getattr(client, 'short_api', SHORT_API)
@@ -241,20 +245,21 @@ async def test_shortner(client: Client, query: CallbackQuery):
         
         if rjson.get("status") == "success" and response.status_code == 200:
             short_link = rjson.get("shortenedUrl", "")
-            msg = f"""**✅ ꜱʜᴏʀᴛɴᴇʀ ᴛᴇꜱᴛ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟ!**
-
-**ᴛᴇꜱᴛ ᴜʀʟ:** `{test_url}`
-**ꜱʜᴏʀᴛ ᴜʀʟ:** `{short_link}`
-**ʀᴇꜱᴘᴏɴꜱᴇ:** `{rjson.get('status', 'Unknown')}`"""
+            msg = (
+                f"◈ <b>ᴛᴇꜱᴛ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟ</b> ◈\n"
+                f"━━━━━━━━━━━━━━\n"
+                f"➣ ꜱʜᴏʀᴛ ᴜʀʟ : <code>{short_link}</code>\n"
+                f"━━━━━━━━━━━━━━"
+            )
         else:
-            msg = f"""**❌ ꜱʜᴏʀᴛɴᴇʀ ᴛᴇꜱᴛ ꜰᴀɪʟᴇᴅ!**
-
-**ᴇʀʀᴏʀ:** `{rjson.get('message', 'Unknown error')}`
-**ꜱᴛᴀᴛᴜꜱ ᴄᴏᴅᴇ:** `{response.status_code}`"""
+            msg = (
+                f"◈ <b>ᴛᴇꜱᴛ ꜰᴀɪʟᴇᴅ</b> ◈\n"
+                f"━━━━━━━━━━━━━━\n"
+                f"➣ ᴇʀʀᴏʀ : <code>{rjson.get('message', 'Unknown error')}</code>\n"
+                f"━━━━━━━━━━━━━━"
+            )
             
     except Exception as e:
-        msg = f"**❌ ꜱʜᴏʀᴛɴᴇʀ ᴛᴇꜱᴛ ꜰᴀɪʟᴇᴅ!**\n\n**ᴇʀʀᴏʀ:** `{str(e)}`"
+        msg = f"**❌ ᴇʀʀᴏʀ:** `{str(e)}`"
     
     await query.message.edit_text(msg, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('◂ ʙᴀᴄᴋ', 'shortner')]]))
-
-

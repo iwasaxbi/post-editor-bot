@@ -33,18 +33,20 @@ async def channel_post(client: Client, message: Message):
     base64_string = await encode(string)
     link = f"https://t.me/{client.username}?start={base64_string}"
 
-    # ✅ FIXED: Custom URL Button dynamically checking from Database for private generation (Default: CUSTOM or global check)
+    # ✅ FIXED: Dynamic checking from Database
     buttons = [[InlineKeyboardButton("🔁 Share URL", url=f'https://telegram.me/share/url?url={link}')]]
     
     db = getattr(client, "mongodb", None)
     if db:
         try:
-            # Default fallback to CUSTOM category or generic template checking if any button is set
-            tmpl = await db.get_post_template("CUSTOM") or {}
-            btn_text = tmpl.get("custom_button_text")
-            btn_url = tmpl.get("custom_button_url")
-            if btn_text and btn_url:
-                buttons.append([InlineKeyboardButton(btn_text, url=btn_url)])
+            # Check custom collection first
+            db_coll = db.db["post_templates"]
+            tmpl = await db_coll.find_one({"custom_button_text": {"$exists": True, "$ne": ""}})
+            if tmpl:
+                btn_text = tmpl.get("custom_button_text")
+                btn_url = tmpl.get("custom_button_url")
+                if btn_text and btn_url:
+                    buttons.append([InlineKeyboardButton(btn_text, url=btn_url)])
         except Exception:
             pass
 
@@ -212,20 +214,27 @@ async def new_post(client: Client, message: Message):
     base64_string = await encode(string)
     link = f"https://t.me/{client.username}?start={base64_string}"
     
-    # ✅ FIXED: Adding Custom URL Button inline along with Share link for Channel Posts dynamically
-    buttons = [[InlineKeyboardButton("🔁 Share URL", url=f'https://telegram.me/share/url?url={link}')]]
+    # ✅ OVERRIDE CHECK: Agar DB me custom URL button set hai toh default INLINE ko replace karega
+    buttons = []
+    custom_btn_added = False
     
     db = getattr(client, "mongodb", None)
     if db:
         try:
-            # Automatically find matching category template based on settings context or fallback to general
-            tmpl = await db.get_post_template("CUSTOM") or {}
-            btn_text = tmpl.get("custom_button_text")
-            btn_url = tmpl.get("custom_button_url")
-            if btn_text and btn_url:
-                buttons.append([InlineKeyboardButton(btn_text, url=btn_url)])
+            db_coll = db.db["post_templates"]
+            tmpl = await db_coll.find_one({"custom_button_text": {"$exists": True, "$ne": ""}})
+            if tmpl:
+                btn_text = tmpl.get("custom_button_text")
+                btn_url = tmpl.get("custom_button_url")
+                if btn_text and btn_url:
+                    buttons.append([InlineKeyboardButton(btn_text, url=btn_url)])
+                    custom_btn_added = True
         except Exception:
             pass
+
+    # Agar koi custom button nahi mila tabhi default share url button banega
+    if not custom_btn_added:
+        buttons.append([InlineKeyboardButton("🔁 Share URL", url=f'https://telegram.me/share/url?url={link}')])
             
     reply_markup = InlineKeyboardMarkup(buttons)
     try:

@@ -435,11 +435,66 @@ async def pm_browse_cat(client, query):
     if cat not in CATEGORIES:
         return await query.answer("✗ ɪɴᴠᴀʟɪᴅ ᴄᴀᴛᴇɢᴏʀʏ!", show_alert=True)
 
-    await query.answer()  # spinner turant clear — "Browsing..." wala stuck toast ab nahi aayega
+    await query.answer()
 
-    # CRITICAL FIX: pehle yeh sirf "Browsing..." toast dikhake pm_batches() ko call karta tha
-    # bina category pass kiye — jisse pm_batches() HAMESHA saari categories ke batches
-    # (ya khaali list) dikhata tha, category select karne ka koi asar hi nahi hota tha.
-    # Ab hum chosen category ko filter_cat ke roop mein pass kar rahe hain.
-    query.data = "pm_batches"
-    await pm_batches(client, query, filter_cat=cat) 
+    emoji, label = CATEGORIES[cat]
+
+    try:
+        channels = await client.mongodb.get_category_channels(cat) or []
+    except Exception:
+        channels = []
+
+    if not channels:
+        return await query.message.edit_text(
+            f"<blockquote>{emoji} {label} — ᴄʜᴀɴɴᴇʟs</blockquote>\n\n"
+            "_ɪs ᴄᴀᴛᴇɢᴏʀʏ ᴍᴇɪɴ ᴀʙʜɪ ᴋᴏɪ ᴄʜᴀɴɴᴇʟ ᴀᴅᴅ ɴᴀʜɪ ʜᴇ._\n"
+            "__ᴘᴇʜʟᴇ ᴄᴀᴛᴇɢᴏʀʏ sᴇᴛᴛɪɴɢs sᴇ ᴄʜᴀɴɴᴇʟ ᴀᴅᴅ ᴋᴀʀᴏ.__",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pmm_cat_menu")]])
+        )
+
+    rows = []
+    for ch in channels:
+        cid = ch.get("channel_id", "?")
+        cname = ch.get("name", str(cid))
+        rows.append([InlineKeyboardButton(f"📡 {cname}", callback_data=f"pm_pickch_{cat}_{cid}")])
+
+    rows.append([InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="pmm_cat_menu")])
+
+    await query.message.edit_text(
+        f"<blockquote>{emoji} {label} — ᴄʜᴀɴɴᴇʟs</blockquote>\n\n"
+        "__ᴇᴅɪᴛ ᴋᴀʀɴᴇ ᴋᴇ ʟɪʏᴇ ᴇᴋ ᴄʜᴀɴɴᴇʟ sᴇʟᴇᴄᴛ ᴋᴀʀᴏ:__",
+        reply_markup=InlineKeyboardMarkup(rows)
+    )
+
+# ================================================================
+# PICK CHANNEL — ab forward ka wait karo (detection file1's
+# handle_direct_forward mein already hota hai, wahi edit panel
+# banata hai — isliye yahan koi naya state banane ki zaroorat nahi)
+# ================================================================
+@Client.on_callback_query(filters.regex(r"^pm_pickch_(\w+)_(-?\d+)$"))
+async def pm_pickch(client, query):
+    if query.from_user.id not in client.admins:
+        return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs!", show_alert=True)
+    await query.answer()
+
+    cat = query.match.group(1)
+    channel_id = query.match.group(2)
+
+    if cat not in CATEGORIES:
+        return await query.answer("✗ ɪɴᴠᴀʟɪᴅ ᴄᴀᴛᴇɢᴏʀʏ!", show_alert=True)
+
+    channel_name = channel_id
+    try:
+        channels = await client.mongodb.get_category_channels(cat) or []
+        match = next((c for c in channels if str(c.get("channel_id")) == channel_id), None)
+        if match:
+            channel_name = match.get("name", channel_id)
+    except Exception:
+        pass
+
+    await query.message.edit_text(
+        f"<blockquote>📤 ᴇᴅɪᴛ ᴘᴏsᴛ — {channel_name}</blockquote>\n\n"
+        "__ᴊɪs ᴍᴇssᴀɢᴇ ᴋᴏ ᴇᴅɪᴛ ᴋᴀʀɴᴀ ʜᴇ, ᴜsᴇ ʏᴀʜᴀɴ ꜰᴏʀᴡᴀʀᴅ ᴋᴀʀᴏ.__\n"
+        "ʙᴏᴛ ᴀᴜᴛᴏᴍᴀᴛɪᴄ ᴅᴇᴛᴇᴄᴛ ᴋᴀʀᴋᴇ ᴛɪᴛʟᴇ, ʙᴀɴɴᴇʀ, ᴄᴀᴘᴛɪᴏɴ ᴀᴜʀ ᴜʀʟ ʙᴜᴛᴛᴏɴs ᴇᴅɪᴛ ᴋᴀʀɴᴇ ᴋᴇ ᴏᴘᴛɪᴏɴs ᴅᴇ ᴅᴇɢᴀ.",
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pm_browse_cat_{cat}")]])
+    )

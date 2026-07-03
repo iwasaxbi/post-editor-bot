@@ -541,38 +541,3 @@ class MongoDB:
                 {"created_at": {"$exists": False}},
             ]
         })
-
-    # ============================================================
-    # REFERRALS (Refer-to-unlock GET FILES feature)
-    # ============================================================
-    async def add_referral(self, referrer_id: int, referred_id: int) -> bool:
-        """Ek naya referral credit karta hai. Same referred_id dobara credit nahi hota."""
-        doc = await self.settings_data.find_one({"_id": f"referral_{referrer_id}"})
-        referred_list = doc.get("referred_users", []) if doc else []
-        if referred_id in referred_list:
-            return False
-        referred_list.append(referred_id)
-        await self.settings_data.update_one(
-            {"_id": f"referral_{referrer_id}"},
-            {"$set": {"referred_users": referred_list, "count": len(referred_list)}},
-            upsert=True
-        )
-        return True
-
-    async def get_referral_count(self, user_id: int) -> int:
-        doc = await self.settings_data.find_one({"_id": f"referral_{user_id}"})
-        return doc.get("count", 0) if doc else 0
-
-    async def use_referral_unlock(self, user_id: int) -> bool:
-        """1 referral 'consume' karta hai GET FILES unlock ke liye. True agar unlock hua."""
-        count = await self.get_referral_count(user_id)
-        used = await self.settings_data.find_one({"_id": f"referral_used_{user_id}"})
-        used_count = used.get("used", 0) if used else 0
-        if count > used_count:
-            await self.settings_data.update_one(
-                {"_id": f"referral_used_{user_id}"},
-                {"$set": {"used": used_count + 1}},
-                upsert=True
-            )
-            return True
-        return False

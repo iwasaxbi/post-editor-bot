@@ -373,7 +373,7 @@ DEL_MSG = """<b>This File is deleting automatically in <a href="https://t.me/{us
 async def auto_del_notification(bot_username, msg, delay_time, transfer):
     temp = await msg.reply_text(DEL_MSG.format(username=bot_username, time=convert_time(delay_time)), disable_web_page_preview=True)
     await asyncio.sleep(delay_time)
-   try:
+    try:
         if transfer_link:
             button = [[
                 InlineKeyboardButton(text="✦ ɢᴇᴛ ꜰɪʟᴇs", callback_data=f"getfiles#{transfer_link}"),

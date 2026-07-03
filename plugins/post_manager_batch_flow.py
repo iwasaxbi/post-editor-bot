@@ -120,7 +120,10 @@ async def pm_cat_selected(client: Client, query):
 
     # Category ka default template — per-channel template ka starting point
     tmpl = await client.mongodb.get_post_template(cat) or {}
-    default_caption = tmpl.get("caption_format") or batch.get("link", "")
+    if batch.get("is_text_only") and batch.get("message_text"):
+        default_caption = tmpl.get("caption_format") or batch.get("message_text")
+    else:
+        default_caption = tmpl.get("caption_format") or batch.get("link", "")
     default_banner = tmpl.get("banner_file_id") or ""
 
     channel_templates = batch.get("channel_templates") or {}

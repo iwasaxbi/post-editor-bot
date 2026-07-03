@@ -169,6 +169,10 @@ async def _finalize_batch(client: Client, group_key: str):
     batch_id = str(uuid.uuid4())[:8]
     link = await _generate_batch_link(client, channel_id, first_message.id, last_message.id)
 
+    # ✅ FIX: Agar text-only message hai (no media), uska actual text save karo
+    is_text_only = not (first_message.photo or first_message.video or first_message.document)
+    original_text = first_message.text or first_message.caption or ""
+
     db = getattr(client, "mongodb", None)
     if db:
         await db.save_recent_batch(batch_id, {
@@ -181,9 +185,11 @@ async def _finalize_batch(client: Client, group_key: str):
             "status": "pending",
             "category": None,
             "selected_channels": [],
+            "is_text_only": is_text_only,
+            "message_text": original_text,
         })
     await _notify_admins(client, batch_id, first_message, len(messages))
-
+    
 #===============================================================#
 
 @Client.on_message(filters.channel & filters.incoming)

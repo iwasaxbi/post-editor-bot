@@ -10,14 +10,14 @@ from pyrogram.errors.pyromod import ListenerTimeout
 # ================================================================
 
 CATEGORIES = {
-    "ANIME":    ("🎌", "ᴀɴɪᴍᴇ"),
-    "MANHWA":   ("📖", "ᴍᴀɴʜᴡᴀ"),
-    "H_MANHWA": ("🔞", "ʜ-ᴍᴀɴʜᴡᴀ"),
-    "MOVIES":   ("🎬", "ᴍᴏᴠɪᴇs"),
-    "TVSHOWS":  ("📺", "ᴛᴠ sʜᴏᴡs"),
-    "TECH":     ("💻", "ᴛᴇᴄʜ"),
-    "EDITING":  ("🎨", "ᴇᴅɪᴛɪɴɢ"),
-    "CUSTOM":   ("✨", "ᴄᴜsᴛᴏᴍ"),
+    "ANIME":    ("", "ᴀɴɪᴍᴇ"),
+    "MANHWA":   ("", "ᴍᴀɴʜᴡᴀ"),
+    "H_MANHWA": ("", "ʜ-ᴍᴀɴʜᴡᴀ"),
+    "MOVIES":   ("", "ᴍᴏᴠɪᴇs"),
+    "TVSHOWS":  ("", "ᴛᴠ sʜᴏᴡs"),
+    "TECH":     ("", "ᴛᴇᴄʜ"),
+    "EDITING":  ("", "ᴇᴅɪᴛɪɴɢ"),
+    "CUSTOM":   ("", "ᴄᴜsᴛᴏᴍ"),
 }
 
 
@@ -154,27 +154,25 @@ async def _render_channel_list(client, query, batch_id, cat, channels, channel_s
     for ch in channels:
         cid = str(ch["channel_id"])
         cname = ch.get("title") or cid
-        mark = "✅" if channel_selection.get(cid, True) else "☐"
+        mark = "✓" if channel_selection.get(cid, True) else "✗"
         rows.append([
             InlineKeyboardButton(f"{mark} {cname}", callback_data=f"pmb_toggle#{batch_id}#{cid}"),
-            InlineKeyboardButton("✎ ᴇᴅɪᴛ", callback_data=f"pmb_editch#{batch_id}#{cid}"),
+            InlineKeyboardButton("✎", callback_data=f"pmb_editch#{batch_id}#{cid}"),
         ])
 
     selected_count = sum(1 for v in channel_selection.values() if v)
     rows.append([
-        InlineKeyboardButton("☑ sᴇʟᴇᴄᴛ ᴀʟʟ", callback_data=f"pmb_selectall#{batch_id}"),
-        InlineKeyboardButton("☐ ᴅᴇsᴇʟᴇᴄᴛ ᴀʟʟ", callback_data=f"pmb_deselectall#{batch_id}"),
+        InlineKeyboardButton("sᴇʟᴇᴄᴛ ᴀʟʟ", callback_data=f"pmb_selectall#{batch_id}"),
+        InlineKeyboardButton("ᴅᴇsᴇʟᴇᴄᴛ ᴀʟʟ", callback_data=f"pmb_deselectall#{batch_id}"),
     ])
-    rows.append([InlineKeyboardButton("🚀 ᴘᴏsᴛ ɴᴏᴡ", callback_data=f"pmb_postnow#{batch_id}")])
+    rows.append([InlineKeyboardButton("ᴘᴏsᴛ ɴᴏᴡ", callback_data=f"pmb_postnow#{batch_id}")])
     rows.append([
         InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data=f"pm_cancel#{batch_id}"),
-        InlineKeyboardButton("🏠 ʜᴏᴍᴇ", callback_data=f"pmb_home#{batch_id}"),
+        InlineKeyboardButton("ʜᴏᴍᴇ", callback_data=f"pmb_home#{batch_id}"),
     ])
 
-    text = _style(f"{emoji} {label.upper()} — sᴇʟᴇᴄᴛ ᴄʜᴀɴɴᴇʟs", [
-        f"❖ {selected_count}/{len(channels)} CHANNELS SELECTED.",
-        "❖ TAP NAME TO TOGGLE SELECTION.",
-        "❖ TAP ✎ EDIT TO CHANGE CAPTION / BANNER / BUTTONS.",
+    text = _style(f"{label.upper()} — ᴄʜᴀɴɴᴇʟs", [
+        f"{selected_count}/{len(channels)} sᴇʟᴇᴄᴛᴇᴅ",
     ])
 
     await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(rows))

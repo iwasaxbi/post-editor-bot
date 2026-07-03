@@ -478,8 +478,8 @@ async def handle_get_files_unlock(client: Client, query):
         await client.send_message(user_id, f"/start {transfer_link}")
         return
 
-    unlocked = await client.mongodb.use_referral_unlock(user_id)
-    if unlocked:
+    credit_used = await client.mongodb.use_refer_credit(user_id)
+    if credit_used:
         await query.answer("✦ Unlocked!", show_alert=False)
         await client.send_message(user_id, f"/start {transfer_link}")
         return
@@ -495,6 +495,7 @@ async def handle_get_files_unlock(client: Client, query):
         f"›› ʀᴇꜰᴇʀ 1 ꜰʀɪᴇɴᴅ ᴛᴏ ᴜɴʟᴏᴄᴋ ᴛʜᴇsᴇ ꜰɪʟᴇs ᴀɢᴀɪɴ, ꜰʀᴇᴇ."
     )
     buttons = [
+        [InlineKeyboardButton(text="✦ Refer & Unlock", url=ref_link)],
         [InlineKeyboardButton(text="🏠 Home", callback_data="home"), InlineKeyboardButton(text="« Back", callback_data="close")]
     ]
 
@@ -510,4 +511,4 @@ async def handle_get_files_unlock(client: Client, query):
         else:
             await client.send_message(chat_id=user_id, text=text, reply_markup=InlineKeyboardMarkup(buttons), disable_web_page_preview=True)
     except Exception as e:
-        client.LOGGER(__name__, client.name).warning(f"Error sending lock message: {e}")        
+        client.LOGGER(__name__, client.name).warning(f"Error sending lock message: {e}")

@@ -115,14 +115,14 @@ def _build_preview_text(batch_id: str, file_count: int, first_message: Message) 
     return "\n".join(lines)
 
 CATEGORIES = {
-    "ANIME": "🎌 Anime",
-    "MANHWA": "📖 Manhwa",
-    "H_MANHWA": "🔞 H-Manhwa",
-    "MOVIES": "🎬 Movies",
-    "TVSHOWS": "📺 TV Shows",
-    "TECH": "💻 Tech",
-    "EDITING": "✂️ Editing",
-    "CUSTOM": "📝 Custom",
+    "ANIME": "ᴀɴɪᴍᴇ",
+    "MANHWA": "ᴍᴀɴʜᴡᴀ",
+    "H_MANHWA": "ʜ-ᴍᴀɴʜᴡᴀ",
+    "MOVIES": "ᴍᴏᴠɪᴇs",
+    "TVSHOWS": "ᴛᴠ sʜᴏᴡs",
+    "TECH": "ᴛᴇᴄʜ",
+    "EDITING": "ᴇᴅɪᴛɪɴɢ",
+    "CUSTOM": "ᴄᴜsᴛᴏᴍ",
 }
 
 def _build_category_buttons(batch_id: str) -> InlineKeyboardMarkup:
@@ -135,7 +135,7 @@ def _build_category_buttons(batch_id: str) -> InlineKeyboardMarkup:
             row = []
     if row:
         buttons.append(row)
-    buttons.append([InlineKeyboardButton("❌ ᴄᴀɴᴄᴇʟ", callback_data=f"pm_cancel#{batch_id}")])
+    buttons.append([InlineKeyboardButton("ᴄᴀɴᴄᴇʟ", callback_data=f"pm_cancel#{batch_id}")])
     return InlineKeyboardMarkup(buttons)
 
 async def _notify_admins(client: Client, batch_id: str, first_message: Message, file_count: int):

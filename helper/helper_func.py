@@ -373,29 +373,23 @@ DEL_MSG = """<b>This File is deleting automatically in <a href="https://t.me/{us
 async def auto_del_notification(bot_username, msg, delay_time, transfer):
     temp = await msg.reply_text(DEL_MSG.format(username=bot_username, time=convert_time(delay_time)), disable_web_page_preview=True)
     await asyncio.sleep(delay_time)
-    try:
-        if transfer:
-            try:
-                name = "• ɢᴇᴛ ғɪʟᴇs •"
-                link = f"https://t.me/{bot_username}?start={transfer}"
-                button = [[InlineKeyboardButton(text=name, url=link), InlineKeyboardButton(text="ᴄʟᴏsᴇ •", callback_data="close")]]
-                await temp.edit_text(
-                    text=f"<b>›› Pʀᴇᴠɪᴏᴜs Mᴇssᴀɢᴇ ᴡᴀs Dᴇʟᴇᴛᴇᴅ\n\nIғ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ɢᴇᴛ ᴛʜᴇ ғɪʟᴇs ᴀɢᴀɪɴ, ᴛʜᴇɴ ᴄʟɪᴄᴋ: <a href={link}>{name}</a> ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴇʟsᴇ ᴄʟᴏsᴇ ᴛʜɪs ᴍᴇssᴀɢᴇ.</b>",
-                    reply_markup=InlineKeyboardMarkup(button),
-                    disable_web_page_preview=True
-                )
-            except Exception as e:
-                await temp.edit_text(f"<b>›› Pʀᴇᴠɪᴏᴜs Mᴇssᴀɢᴇ ᴡᴀs Dᴇʟᴇᴛᴇᴅ </b>")
-                print(f"Error occurred while editing the Delete message: {e}")
+   try:
+        if transfer_link:
+            button = [[
+                InlineKeyboardButton(text="✦ ɢᴇᴛ ꜰɪʟᴇs", callback_data=f"getfiles#{transfer_link}"),
+                InlineKeyboardButton(text="ᴄʟᴏsᴇ", callback_data="close")
+            ]]
+            if delivery_photo:
+                await notification_msg.edit_caption(caption=deleted_text, reply_markup=InlineKeyboardMarkup(button))
+            else:
+                await notification_msg.edit_text(text=deleted_text, reply_markup=InlineKeyboardMarkup(button), disable_web_page_preview=True)
         else:
-            await temp.edit_text(f"<b>Pʀᴇᴠɪᴏᴜs Mᴇssᴀɢᴇ ᴡᴀs Dᴇʟᴇᴛᴇᴅ </b>")
+            if delivery_photo:
+                await notification_msg.edit_caption(caption=deleted_text)
+            else:
+                await notification_msg.edit_text(text=deleted_text, disable_web_page_preview=True)
     except Exception as e:
-        print(f"Error occurred while editing the Delete message: {e}")
-        await temp.edit_text(f"<b>Pʀᴇᴠɪᴏᴜs Mᴇssᴀɢᴇ ᴡᴀs Dᴇʟᴇᴛᴇᴅ </b>")
-    try:
-        await msg.delete()
-    except Exception as e:
-        print(f"Error occurred on auto_del_notification(): {e}")
+        print(f"Error updating notification message: {e}")
 
 #===============================================================#
 
@@ -468,3 +462,53 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
                 await notification_msg.edit_text(text=deleted_text, disable_web_page_preview=True)
     except Exception as e:
         print(f"Error updating notification message: {e}")
+
+#===============================================================#
+
+async def handle_get_files_unlock(client: Client, query):
+    user_id = query.from_user.id
+    data = query.data.split("#", 1)
+    transfer_link = data[1] if len(data) > 1 else ""
+
+    is_pro = await client.mongodb.is_pro(user_id)
+    is_admin = user_id in client.admins
+
+    if is_pro or is_admin:
+        await query.answer()
+        await client.send_message(user_id, f"/start {transfer_link}")
+        return
+
+    unlocked = await client.mongodb.use_referral_unlock(user_id)
+    if unlocked:
+        await query.answer("✦ Unlocked!", show_alert=False)
+        await client.send_message(user_id, f"/start {transfer_link}")
+        return
+
+    await query.answer(
+        "⚡ Skip the hassle — Buy Premium for instant access, no referrals needed.",
+        show_alert=True
+    )
+
+    ref_link = f"https://t.me/{client.username}?start=ref_{user_id}"
+    text = (
+        f"<blockquote>✦ ꜰɪʟᴇs ʟᴏᴄᴋᴇᴅ</blockquote>\n"
+        f"›› ʀᴇꜰᴇʀ 1 ꜰʀɪᴇɴᴅ ᴛᴏ ᴜɴʟᴏᴄᴋ ᴛʜᴇsᴇ ꜰɪʟᴇs ᴀɢᴀɪɴ, ꜰʀᴇᴇ."
+    )
+    buttons = [
+        [InlineKeyboardButton(text="✦ Refer & Unlock", url=ref_link)],
+        [InlineKeyboardButton(text="🏠 Home", callback_data="start_home"), InlineKeyboardButton(text="« Back", callback_data="close")]
+    ]
+
+    try:
+        locked_photo = None
+        import random
+        pool = await client.mongodb.get_random_photos("LOCKED")
+        if pool:
+            locked_photo = random.choice(pool)
+
+        if locked_photo:
+            await client.send_photo(chat_id=user_id, photo=locked_photo, caption=text, reply_markup=InlineKeyboardMarkup(buttons))
+        else:
+            await client.send_message(chat_id=user_id, text=text, reply_markup=InlineKeyboardMarkup(buttons), disable_web_page_preview=True)
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(f"Error sending lock message: {e}")        

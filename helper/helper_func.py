@@ -495,8 +495,7 @@ async def handle_get_files_unlock(client: Client, query):
         f"›› ʀᴇꜰᴇʀ 1 ꜰʀɪᴇɴᴅ ᴛᴏ ᴜɴʟᴏᴄᴋ ᴛʜᴇsᴇ ꜰɪʟᴇs ᴀɢᴀɪɴ, ꜰʀᴇᴇ."
     )
     buttons = [
-        [InlineKeyboardButton(text="✦ Refer & Unlock", url=ref_link)],
-        [InlineKeyboardButton(text="🏠 Home", callback_data="start_home"), InlineKeyboardButton(text="« Back", callback_data="close")]
+        [InlineKeyboardButton(text="🏠 Home", callback_data="home"), InlineKeyboardButton(text="« Back", callback_data="close")]
     ]
 
     try:

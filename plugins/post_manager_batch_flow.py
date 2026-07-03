@@ -512,7 +512,7 @@ async def pmb_postnow(client: Client, query):
     channels = await client.mongodb.get_category_channels(cat) or []
     names = [ch.get("title") or str(ch["channel_id"]) for ch in channels if str(ch["channel_id"]) in selected_ids]
 
-   emoji, label = CATEGORIES.get(cat, ("", cat))
+    emoji, label = CATEGORIES.get(cat, ("", cat))
     text = _style("ᴄᴏɴꜰɪʀᴍ ᴘᴏsᴛ", [
         f"ᴄᴀᴛᴇɢᴏʀʏ: {label.upper()}",
         f"ᴄʜᴀɴɴᴇʟs: {', '.join(names)} ({len(names)} sᴇʟᴇᴄᴛᴇᴅ)",

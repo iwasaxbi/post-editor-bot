@@ -9,23 +9,24 @@ class MongoDB:
             instance = super().__new__(cls)
             instance.client = motor.motor_asyncio.AsyncIOMotorClient(uri)
             instance.db = instance.client[db_name]
-            
+
             # 📦 Collections Groupings
             instance.user_data = instance.db["users"]
             instance.settings_data = instance.db["settings"]
             instance.channel_data = instance.db["channels"]
             instance.premium_users = instance.db['pros']
-            instance.fsub_status = instance.db['fsub_status']  
-            instance.request_sub = instance.db['request_sub']  
+            instance.fsub_status = instance.db['fsub_status']
+            instance.request_sub = instance.db['request_sub']
             cls._instances[(uri, db_name)] = instance
         return cls._instances[(uri, db_name)]
 
-    # 🚀 NEW BRIDGE METHOD
+    # ============================================================
+    # BRIDGE / MISC
+    # ============================================================
     async def get_manga_file_data(self, batch_id: str):
         """RepostingBot ke batch_id se file info fetch karne ke liye"""
         return await self.db["recent_batches"].find_one({"_id": batch_id})
 
-    # 🆕 FIX: missing method that main.py calls on startup
     async def load_and_sync_messages(self):
         """Startup pe custom messages/photos DB se load karke sync karta hai."""
         try:
@@ -33,15 +34,6 @@ class MongoDB:
             return data or {}
         except Exception:
             return {}
-
-    # 🆕 FIX: missing method that channel_post.py calls in _finalize_batch
-    async def save_recent_batch(self, batch_id: str, batch_data: dict):
-        """Recent posted batch ko DB mein save karta hai (channel_post.py ke liye)."""
-        await self.db["recent_batches"].update_one(
-            {"_id": batch_id},
-            {"$set": {**batch_data, "updated_at": datetime.now()}},
-            upsert=True
-        )
 
     async def create_indexes(self):
         await self.fsub_status.create_index([("user_id", 1), ("channel_id", 1)], unique=True)
@@ -86,14 +78,14 @@ class MongoDB:
     async def is_pro(self, user_id: int):
         doc = await self.premium_users.find_one({'_id': user_id})
         if not doc: return False
-        if 'expiry_date' not in doc or doc['expiry_date'] is None: return True  
+        if 'expiry_date' not in doc or doc['expiry_date'] is None: return True
         return doc['expiry_date'] > datetime.now()
 
     async def get_pros_list(self):
         current_time = datetime.now()
         cursor = self.premium_users.find({'$or': [{'expiry_date': None}, {'expiry_date': {'$exists': False}}, {'expiry_date': {'$gt': current_time}}]}, {"_id": 1})
         return [doc['_id'] async for doc in cursor]
-        
+
     async def get_expiry_date(self, user_id: int) -> datetime:
         doc = await self.premium_users.find_one({'_id': user_id}, {"expiry_date": 1})
         return doc.get('expiry_date') if doc else None
@@ -152,7 +144,7 @@ class MongoDB:
 
     async def get_shortner_status(self) -> bool:
         settings = await self.get_shortner_settings()
-        return settings.get('enabled', True)  
+        return settings.get('enabled', True)
 
     async def set_shortner_status(self, enabled: bool):
         await self.update_shortner_setting('enabled', enabled)
@@ -269,6 +261,9 @@ class MongoDB:
         try: return {"fsub_status_records": await self.fsub_status.count_documents({}), "join_request_records": await self.request_sub.count_documents({}), "pending_requests": await self.request_sub.count_documents({"status": "pending"})}
         except: return {}
 
+    # ============================================================
+    # DB CHANNELS (multi-db-channel support)
+    # ============================================================
     async def set_db_channels(self, db_channels_data: dict):
         await self.settings_data.update_one({"_id": "db_channels"}, {"$set": {"channels": db_channels_data}}, upsert=True)
 
@@ -286,6 +281,36 @@ class MongoDB:
         d.pop(str(channel_id), None)
         await self.set_db_channels(d)
 
+    async def set_primary_db_channel(self, channel_id: int):
+        """Naya primary DB channel set karta hai + db_channels dict ke andar is_primary flags update karta hai."""
+        d = await self.get_db_channels()
+        for cid, data in d.items():
+            data["is_primary"] = (str(cid) == str(channel_id))
+        await self.set_db_channels(d)
+        await self.settings_data.update_one(
+            {"_id": "primary_db_channel"},
+            {"$set": {"channel_id": channel_id}},
+            upsert=True
+        )
+
+    async def get_primary_db_channel(self):
+        doc = await self.settings_data.find_one({"_id": "primary_db_channel"})
+        return doc.get("channel_id") if doc else None
+
+    async def toggle_db_channel_status(self, channel_id: int):
+        """is_active flag ko flip karta hai, naya status return karta hai (ya None agar channel na mila)."""
+        d = await self.get_db_channels()
+        key = str(channel_id)
+        if key not in d:
+            return None
+        current = d[key].get("is_active", True)
+        d[key]["is_active"] = not current
+        await self.set_db_channels(d)
+        return d[key]["is_active"]
+
+    # ============================================================
+    # BOT / MESSAGE / ADMIN SETTINGS
+    # ============================================================
     async def set_bot_settings(self, settings_data: dict):
         await self.settings_data.update_one({"_id": "bot_settings"}, {"$set": {"settings": settings_data}}, upsert=True)
 
@@ -313,6 +338,7 @@ class MongoDB:
         await self.set_messages_settings(d)
 
     async def get_message_setting(self, key: str, default: str = ""): return (await self.get_messages_settings()).get(key, default)
+
     async def set_admins_list(self, admins_list: list): await self.settings_data.update_one({"_id": "admins_list"}, {"$set": {"admins": admins_list}}, upsert=True)
 
     async def get_admins_list(self) -> list:
@@ -323,16 +349,195 @@ class MongoDB:
         d = await self.get_admins_list()
         if admin_id not in d: d.append(admin_id); await self.set_admins_list(d); return True
         return False
+
     async def remove_admin(self, admin_id: int):
         d = await self.get_admins_list()
         if admin_id in d: d.remove(admin_id); await self.set_admins_list(d); return True
         return False
+
     async def get_daily_usage(self, user_id: int) -> int:
         d = await self.settings_data.find_one({"_id": f"daily_usage_{user_id}"})
         return d.get("count", 0) if d and d.get("date") == datetime.now().strftime("%Y-%m-%d") else 0
+
     async def increment_daily_usage(self, user_id: int) -> int:
         c = await self.get_daily_usage(user_id) + 1
         await self.settings_data.update_one({"_id": f"daily_usage_{user_id}"}, {"$set": {"count": c, "date": datetime.now().strftime("%Y-%m-%d")}}, upsert=True)
         return c
+
     async def get_daily_limit(self) -> int: return await self.get_bot_setting("free_daily_limit", default=10)
     async def set_daily_limit(self, limit: int): await self.update_bot_setting("free_daily_limit", limit)
+
+    # ============================================================
+    # RANDOM PHOTOS POOL (START / FSUB / HOME / ABOUT / WAIT_TIMER / DELIVERY)
+    # ============================================================
+    async def get_random_photos(self, photo_type: str) -> list:
+        doc = await self.settings_data.find_one({"_id": f"random_photos_{photo_type}"})
+        return doc.get("photos", []) if doc else []
+
+    async def add_random_photo(self, photo_type: str, file_id: str) -> bool:
+        pool = await self.get_random_photos(photo_type)
+        if file_id in pool:
+            return False
+        pool.append(file_id)
+        await self.settings_data.update_one(
+            {"_id": f"random_photos_{photo_type}"},
+            {"$set": {"photos": pool}},
+            upsert=True
+        )
+        return True
+
+    async def remove_random_photo(self, photo_type: str, index: int) -> bool:
+        """index is 1-based (as shown to the user)."""
+        pool = await self.get_random_photos(photo_type)
+        if index < 1 or index > len(pool):
+            return False
+        pool.pop(index - 1)
+        await self.settings_data.update_one(
+            {"_id": f"random_photos_{photo_type}"},
+            {"$set": {"photos": pool}},
+            upsert=True
+        )
+        return True
+
+    async def clear_random_photos(self, photo_type: str):
+        await self.settings_data.update_one(
+            {"_id": f"random_photos_{photo_type}"},
+            {"$set": {"photos": []}},
+            upsert=True
+        )
+
+    # ============================================================
+    # POST MANAGER — CATEGORY CHANNELS
+    # (entries always store: channel_id, name — "title" kept as
+    #  an alias too so any older code reading "title" still works)
+    # ============================================================
+    async def get_category_channels(self, category: str) -> list:
+        doc = await self.settings_data.find_one({"_id": f"category_channels_{category}"})
+        return doc.get("channels", []) if doc else []
+
+    async def set_category_channels(self, category: str, channels: list):
+        await self.settings_data.update_one(
+            {"_id": f"category_channels_{category}"},
+            {"$set": {"channels": channels}},
+            upsert=True
+        )
+
+    async def add_category_channel(self, category: str, channel_id: int, name: str = ""):
+        channels = await self.get_category_channels(category)
+        if not any(str(c.get("channel_id")) == str(channel_id) for c in channels):
+            channels.append({"channel_id": channel_id, "name": name, "title": name})
+            await self.set_category_channels(category, channels)
+        return channels
+
+    async def remove_category_channel(self, category: str, channel_id: int):
+        channels = await self.get_category_channels(category)
+        channels = [c for c in channels if str(c.get("channel_id")) != str(channel_id)]
+        await self.set_category_channels(category, channels)
+        return channels
+
+    # Aliases used by post_manager_settings.py (part 1) — same behaviour,
+    # different names, kept separate so both call-sites work as written.
+    async def add_post_channel(self, category: str, channel_id: int, channel_name: str = ""):
+        return await self.add_category_channel(category, channel_id, channel_name)
+
+    async def remove_post_channel(self, category: str, channel_id: int):
+        return await self.remove_category_channel(category, channel_id)
+
+    # ============================================================
+    # POST TEMPLATES (per category: banner + caption + custom url button)
+    # Stored in a dedicated collection keyed by "category" field,
+    # matching the raw db_coll access used in pm_setbtn / pm_rmbtn.
+    # ============================================================
+    async def get_post_template(self, category: str) -> dict:
+        doc = await self.db["post_templates"].find_one({"category": category})
+        if not doc:
+            return {}
+        doc.pop("_id", None)
+        doc.pop("category", None)
+        return doc
+
+    async def set_post_template(self, category: str, banner_file_id: str = "", caption_format: str = ""):
+        await self.db["post_templates"].update_one(
+            {"category": category},
+            {"$set": {"banner_file_id": banner_file_id, "caption_format": caption_format}},
+            upsert=True
+        )
+
+    # ============================================================
+    # POST SETTINGS (per category toggles: notify / protected / formatting)
+    # ============================================================
+    async def get_post_settings(self, category: str) -> dict:
+        doc = await self.db["post_settings"].find_one({"category": category})
+        if not doc:
+            return {}
+        doc.pop("_id", None)
+        doc.pop("category", None)
+        return doc
+
+    async def set_post_setting(self, category: str, key: str, value):
+        await self.db["post_settings"].update_one(
+            {"category": category},
+            {"$set": {key: value}},
+            upsert=True
+        )
+
+    # ============================================================
+    # RECENT BATCHES (Post Manager batch-posting flow ke liye)
+    # ============================================================
+    async def get_recent_batch(self, batch_id: str) -> dict:
+        return await self.db["recent_batches"].find_one({"_id": batch_id})
+
+    async def update_recent_batch(self, batch_id: str, updates: dict):
+        await self.db["recent_batches"].update_one(
+            {"_id": batch_id},
+            {
+                "$set": {**updates, "updated_at": datetime.now()},
+                "$setOnInsert": {"created_at": datetime.now(), "timestamp": datetime.now().timestamp()},
+            },
+            upsert=True
+        )
+
+    async def save_recent_batch(self, batch_id: str, batch_data: dict):
+        """Recent posted batch ko DB mein save karta hai (channel_post.py ke liye)."""
+        await self.db["recent_batches"].update_one(
+            {"_id": batch_id},
+            {
+                "$set": {**batch_data, "updated_at": datetime.now()},
+                "$setOnInsert": {"created_at": datetime.now(), "timestamp": datetime.now().timestamp()},
+            },
+            upsert=True
+        )
+
+    async def delete_recent_batch(self, batch_id: str):
+        await self.db["recent_batches"].delete_one({"_id": batch_id})
+
+    async def save_posted_message_ids(self, batch_id: str, posted_map: dict):
+        await self.db["recent_batches"].update_one(
+            {"_id": batch_id},
+            {"$set": {"posted_message_ids": posted_map, "updated_at": datetime.now()}},
+            upsert=True
+        )
+
+    async def get_all_pending_batches(self) -> list:
+        """Saare batches jo abhi tak fully 'posted' status pe nahi pahunche."""
+        cursor = self.db["recent_batches"].find({"status": {"$ne": "posted"}})
+        results = []
+        async for doc in cursor:
+            doc["batch_id"] = doc.get("_id")
+            if "timestamp" not in doc:
+                doc["timestamp"] = doc.get("created_at", datetime.now()).timestamp() if isinstance(doc.get("created_at"), datetime) else 0
+            if "file_count" not in doc:
+                doc["file_count"] = len(doc.get("messages", []))
+            results.append(doc)
+        return results
+
+    async def clear_old_batches(self, max_age_hours: int = 24):
+        """max_age_hours=0 -> saare pending batches clear kar deta hai."""
+        cutoff = datetime.now() - timedelta(hours=max_age_hours)
+        await self.db["recent_batches"].delete_many({
+            "status": {"$ne": "posted"},
+            "$or": [
+                {"created_at": {"$lt": cutoff}},
+                {"created_at": {"$exists": False}},
+            ]
+        })

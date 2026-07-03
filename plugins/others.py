@@ -490,3 +490,10 @@ async def preview_limit(client: Client, query: CallbackQuery):
 
     from plugins.premium_hooks import send_limit_nudge
     await send_limit_nudge(client, query.from_user.id, limit, limit)
+
+#===============================================================#
+
+@Client.on_callback_query(filters.regex(r'^getfiles#'))
+async def handle_get_files_unlock(client: Client, query: CallbackQuery):
+    from helper.helper_func import handle_get_files_unlock as _handler
+    await _handler(client, query)

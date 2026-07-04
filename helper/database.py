@@ -27,13 +27,25 @@ class MongoDB:
         """RepostingBot ke batch_id se file info fetch karne ke liye"""
         return await self.db["recent_batches"].find_one({"_id": batch_id})
 
-    async def load_and_sync_messages(self):
-        """Startup pe custom messages/photos DB se load karke sync karta hai."""
+    async def load_and_sync_messages(self, defaults: dict = None):
+        """Startup pe custom messages/photos DB se load karke sync karta hai.
+        Agar DB mein koi key missing hai, to defaults (config.py se) use hoke DB mein save ho jati hai —
+        lekin jo already DB mein saved hai wo kabhi overwrite nahi hoti."""
         try:
             data = await self.get_messages_settings()
-            return data or {}
+            if not data:
+                data = {}
+            if defaults:
+                changed = False
+                for key, value in defaults.items():
+                    if key not in data:
+                        data[key] = value
+                        changed = True
+                if changed:
+                    await self.set_messages_settings(data)
+            return data
         except Exception:
-            return {}
+            return defaults or {}
 
     async def create_indexes(self):
         await self.fsub_status.create_index([("user_id", 1), ("channel_id", 1)], unique=True)

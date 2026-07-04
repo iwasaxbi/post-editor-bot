@@ -31,6 +31,7 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
     return await client.mongodb.get_message_setting(fallback_key, default="")
 
 @Client.on_message(filters.command('start') & filters.private, group=-1)
+@force_sub
 async def start_command(client: Client, message: Message):
     # 🚀 BRIDGE LOGIC: Manga Request Handler (Ye NAYA hai)
     if message.text and "manga_" in message.text:

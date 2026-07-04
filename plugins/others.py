@@ -267,7 +267,7 @@ async def home(client: Client, query: CallbackQuery):
     if user_id in client.admins:
         buttons.append([InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings")])
         buttons.append([InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")])
-   buttons.append([InlineKeyboardButton("ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1")])
+    buttons.append([InlineKeyboardButton("ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1")])
     buttons.append([InlineKeyboardButton("ʀᴇꜰᴇʀ & ᴇᴀʀɴ", callback_data="refer_menu")])
     buttons.append([InlineKeyboardButton("ᴘʀᴏꜰɪʟᴇ", callback_data="my_profile"), InlineKeyboardButton("ᴘʀᴇᴍɪᴜᴍ", callback_data="ph_plans")])
     buttons.append([InlineKeyboardButton("ᴀʙᴏᴜᴛ", callback_data="about")])

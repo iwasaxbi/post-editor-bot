@@ -169,9 +169,10 @@ async def _finalize_batch(client: Client, group_key: str):
     batch_id = str(uuid.uuid4())[:8]
     link = await _generate_batch_link(client, channel_id, first_message.id, last_message.id)
 
-    # ✅ FIX: Agar text-only message hai (no media), uska actual text save karo
+    # ✅ FIX: Original text/caption + banner (agar photo hai) save karo
     is_text_only = not (first_message.photo or first_message.video or first_message.document)
     original_text = first_message.text or first_message.caption or ""
+    original_banner = first_message.photo.file_id if first_message.photo else ""
 
     db = getattr(client, "mongodb", None)
     if db:
@@ -187,6 +188,7 @@ async def _finalize_batch(client: Client, group_key: str):
             "selected_channels": [],
             "is_text_only": is_text_only,
             "message_text": original_text,
+            "original_banner": original_banner,
         })
     await _notify_admins(client, batch_id, first_message, len(messages))
     

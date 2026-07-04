@@ -613,7 +613,7 @@ async def get_last_shown_photo(self, photo_type: str) -> str:
         doc = await self.settings_data.find_one({"_id": f"last_shown_{photo_type}"})
         return doc.get("file_id", "") if doc else ""
 
-    async def set_last_shown_photo(self, photo_type: str, file_id: str):
+async def set_last_shown_photo(self, photo_type: str, file_id: str):
         await self.settings_data.update_one(
             {"_id": f"last_shown_{photo_type}"},
             {"$set": {"file_id": file_id}},

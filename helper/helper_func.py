@@ -265,8 +265,13 @@ def force_sub(func):
 
         buttons = []
         channels_message = (
-            "<blockquote>✦ ᴀʟᴍᴏsᴛ ᴛʜᴇʀᴇ!</blockquote>\n\n"
-            "ᴊᴜsᴛ ᴀ ᴛɪɴʏ sᴛᴇᴘ ʙᴇғᴏʀᴇ ʏᴏᴜʀ ꜰɪʟᴇ ᴜɴʟᴏᴄᴋs ⋆"
+            "<blockquote>✦ ᴡᴀɪᴛ ᴀ ᴍᴏᴍᴇɴᴛ, ᴄᴜᴛɪᴇ~</blockquote>\n\n"
+            "ɪ'ᴠᴇ ʙᴇᴇɴ ᴋᴇᴇᴘɪɴɢ ʏᴏᴜʀ ꜰɪʟᴇ sᴀғᴇ ᴀɴᴅ sᴏᴜɴᴅ, ʙᴜᴛ ɪ ᴄᴀɴ'ᴛ ʜᴀɴᴅ ɪᴛ ᴏᴠᴇʀ ᴊᴜsᴛ ʏᴇᴛ\n"
+            "▔▔▔▔▔▔▔▔▔▔\n"
+            "<blockquote>› ᴊᴏɪɴ ᴛʜᴇ ᴄʜᴀɴɴᴇʟs ʙᴇʟᴏᴡ, ɪᴛ ᴏɴʟʏ ᴛᴀᴋᴇs ᴀ sᴇᴄᴏɴᴅ\n"
+            "⌇ ᴛʜᴇɴ ᴄᴏᴍᴇ ʙᴀᴄᴋ ᴀɴᴅ ᴛᴀᴘ ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ, ɪ'ʟʟ ʙᴇ ᴡᴀɪᴛɪɴɢ ʀɪɢʜᴛ ʜᴇʀᴇ</blockquote>\n"
+            "▔▔▔▔▔▔▔▔▔▔\n"
+            "≡ ʏᴏᴜʀ ꜰɪʟᴇ ɪs ᴏɴᴇ sᴛᴇᴘ ᴀᴡᴀʏ, ᴘʀᴏᴍɪsᴇ"
         )
 
         channel_count = 0
@@ -328,8 +333,6 @@ async def handle_fsub_check(client: Client, query):
     user_id = query.from_user.id
     data = query.data.split("#")
     payload = data[1] if len(data) > 1 else ""
-
-    await query.answer("ᴄʜᴇᴄᴋɪɴɢ...", show_alert=False)
 
     statuses = await check_subscription(client, user_id)
 

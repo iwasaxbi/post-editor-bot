@@ -66,7 +66,7 @@ async def settings_page_2(client, query):
 ›› **ᴀʙᴏᴜᴛ ᴍᴇssᴀɢᴇ:** `{"✓ sᴇᴛ" if client.messages.get('ABOUT') else "✗ ɴᴏᴛ sᴇᴛ"}`
 ›› **ʀᴇᴘʟʏ ᴍᴇssᴀɢᴇ:** `{"✓ sᴇᴛ" if client.reply_text else "✗ ɴᴏᴛ sᴇᴛ"}`"""
 
-  reply_markup = InlineKeyboardMarkup([
+    reply_markup = InlineKeyboardMarkup([
         [InlineKeyboardButton('ᴘʀᴏᴛᴇᴄᴛ ᴄᴏɴᴛᴇɴᴛ', 'protect'), InlineKeyboardButton('ᴘʜᴏᴛᴏs', 'photos')],
         [InlineKeyboardButton('ᴛᴇxᴛs', 'texts'), InlineKeyboardButton('sʜᴏʀᴛɴᴇʀ', 'shortner')],
         [InlineKeyboardButton('📤 ᴘᴏsᴛ ᴍᴀɴᴀɢᴇʀ', 'pm_main'), InlineKeyboardButton('ᴜsᴇʀs', 'users_panel')],

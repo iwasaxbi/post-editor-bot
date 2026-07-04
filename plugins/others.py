@@ -547,3 +547,47 @@ async def locked_feature(client: Client, query: CallbackQuery):
         f"✦ {desc}\n\n›› ꜰᴏʀ ᴏᴡɴᴇʀ & ᴀᴅᴍɪɴs ᴏɴʟʏ, ᴄᴏɴᴛᴀᴄᴛ ᴏᴡɴᴇʀ ꜰᴏʀ ᴀᴄᴄᴇss",
         show_alert=True
     )
+
+#===============================================================#
+
+@Client.on_callback_query(filters.regex('^my_profile$'))
+async def my_profile(client: Client, query: CallbackQuery):
+    user_id = query.from_user.id
+    db = client.mongodb
+
+    is_pro = await db.is_pro(user_id)
+    plan_status = "✓ ᴘʀᴇᴍɪᴜᴍ" if is_pro else "✗ ꜰʀᴇᴇ"
+
+    expiry_text = "ɴᴇᴠᴇʀ (ʟɪꜰᴇᴛɪᴍᴇ)"
+    if is_pro:
+        expiry = await db.get_expiry_date(user_id)
+        if expiry:
+            expiry_text = expiry.strftime("%d %b %Y")
+
+    used = await db.get_daily_usage(user_id)
+    limit = await db.get_daily_limit()
+    usage_text = "ᴜɴʟɪᴍɪᴛᴇᴅ" if is_pro else f"{used}/{limit}"
+
+    refer_data = await db.get_refer_data(user_id)
+    credits = refer_data["credits"]
+    referral_count = refer_data["referral_count"]
+
+    text = (
+        "<blockquote>✦ ʏᴏᴜʀ ᴘʀᴏꜰɪʟᴇ</blockquote>\n\n"
+        f"›› ᴘʟᴀɴ: {plan_status}\n"
+        f"›› ᴇxᴘɪʀʏ: {expiry_text}\n"
+        f"›› ᴛᴏᴅᴀʏ'ꜱ ᴜꜱᴀɢᴇ: {usage_text}\n"
+        f"›› ʀᴇꜰᴇʀʀᴀʟꜱ: {referral_count}\n"
+        f"›› ᴄʀᴇᴅɪᴛꜱ: {credits}"
+    )
+
+    buttons = [
+        [InlineKeyboardButton("ᴘʀᴇᴍɪᴜᴍ", callback_data="ph_plans")],
+        [InlineKeyboardButton("ʜᴏᴍᴇ", callback_data="home")]
+    ]
+
+    try:
+        await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(buttons))
+    except Exception:
+        await client.send_message(user_id, text, reply_markup=InlineKeyboardMarkup(buttons))
+    await query.answer()    

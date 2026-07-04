@@ -66,10 +66,10 @@ async def settings_page_2(client, query):
 ›› **ᴀʙᴏᴜᴛ ᴍᴇssᴀɢᴇ:** `{"✓ sᴇᴛ" if client.messages.get('ABOUT') else "✗ ɴᴏᴛ sᴇᴛ"}`
 ›› **ʀᴇᴘʟʏ ᴍᴇssᴀɢᴇ:** `{"✓ sᴇᴛ" if client.reply_text else "✗ ɴᴏᴛ sᴇᴛ"}`"""
 
-    reply_markup = InlineKeyboardMarkup([
+  reply_markup = InlineKeyboardMarkup([
         [InlineKeyboardButton('ᴘʀᴏᴛᴇᴄᴛ ᴄᴏɴᴛᴇɴᴛ', 'protect'), InlineKeyboardButton('ᴘʜᴏᴛᴏs', 'photos')],
         [InlineKeyboardButton('ᴛᴇxᴛs', 'texts'), InlineKeyboardButton('sʜᴏʀᴛɴᴇʀ', 'shortner')],
-        [InlineKeyboardButton('📤 ᴘᴏsᴛ ᴍᴀɴᴀɢᴇʀ', 'pm_main')],
+        [InlineKeyboardButton('📤 ᴘᴏsᴛ ᴍᴀɴᴀɢᴇʀ', 'pm_main'), InlineKeyboardButton('ᴜsᴇʀs', 'users_panel')],
         [InlineKeyboardButton('‹ ᴘʀᴇᴠ', 'settings'), InlineKeyboardButton('ʜᴏᴍᴇ', 'home')]
     ])
     await query.message.edit_text(msg, reply_markup=reply_markup)
@@ -772,3 +772,86 @@ __sᴇɴᴅ ᴘʜᴏᴛᴏ ᴏʀ ɪᴍᴀɢᴇ ᴜʀʟ (60s):__"""
     except ListenerTimeout:
         return await query.message.edit_text("**✗ ᴛɪᴍᴇᴏᴜᴛ!**",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('‹ ʙᴀᴄᴋ', 'photos')]]))
+
+#===============================================================#
+
+@Client.on_callback_query(filters.regex(r"^users_panel(_\d+)?$"))
+async def users_panel(client, query):
+    if not query.from_user.id in client.admins:
+        return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
+    await query.answer()
+
+    page = 0
+    if "_" in query.data:
+        page = int(query.data.split("_")[-1])
+
+    per_page = 10
+    total = await client.mongodb.get_total_users_count()
+    users = await client.mongodb.get_users_list(limit=per_page, skip=page * per_page)
+
+    lines = ""
+    for u in users:
+        uname = f"@{u['username']}" if u.get('username') else "ɴᴏ ᴜsᴇʀɴᴀᴍᴇ"
+        name = u.get('first_name', 'ᴜɴᴋɴᴏᴡɴ')
+        lines += f"• `{u['_id']}` — {uname} ({name})\n"
+
+    if not lines:
+        lines = "_ɴᴏ ᴜsᴇʀs ꜰᴏᴜɴᴅ_"
+
+    msg = f"""<blockquote>✦ ʙᴏᴛ ᴜsᴇʀs</blockquote>
+›› **ᴛᴏᴛᴀʟ ᴜsᴇʀs:** `{total}`
+›› **ᴘᴀɢᴇ:** `{page + 1}`
+
+{lines}"""
+
+    nav_row = []
+    if page > 0:
+        nav_row.append(InlineKeyboardButton('‹ ᴘʀᴇᴠ', f'users_panel_{page - 1}'))
+    if (page + 1) * per_page < total:
+        nav_row.append(InlineKeyboardButton('ɴᴇxᴛ ›', f'users_panel_{page + 1}'))
+
+    rows = []
+    if nav_row:
+        rows.append(nav_row)
+    rows.append([InlineKeyboardButton('🔍 sᴇᴀʀᴄʜ ᴜsᴇʀ', 'search_user')])
+    rows.append([InlineKeyboardButton('‹ ʙᴀᴄᴋ', 'settings_page_2')])
+
+    await query.message.edit_text(msg, reply_markup=InlineKeyboardMarkup(rows))
+
+
+@Client.on_callback_query(filters.regex("^search_user$"))
+async def search_user_prompt(client, query):
+    if not query.from_user.id in client.admins:
+        return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
+    await query.answer()
+
+    await query.message.edit_text(
+        "<blockquote>🔍 sᴇᴀʀᴄʜ ᴜsᴇʀ</blockquote>\n\n__sᴇɴᴅ ᴜsᴇʀ ɪᴅ ᴏʀ @ᴜsᴇʀɴᴀᴍᴇ (60s):__"
+    )
+    try:
+        res = await client.listen(user_id=query.from_user.id, filters=filters.text, timeout=60)
+        query_text = res.text.strip()
+
+        user = await client.mongodb.search_user(query_text)
+        if not user:
+            return await query.message.edit_text(f"**✗ ᴜsᴇʀ `{query_text}` ɴᴏᴛ ꜰᴏᴜɴᴅ!**",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('‹ ʙᴀᴄᴋ', 'users_panel')]]))
+
+        uname = f"@{user['username']}" if user.get('username') else "ɴᴏ ᴜsᴇʀɴᴀᴍᴇ"
+        name = user.get('first_name', 'ᴜɴᴋɴᴏᴡɴ')
+        is_banned = user.get('ban', False)
+        is_pro = await client.mongodb.is_pro(user['_id'])
+
+        msg = f"""<blockquote>✦ ᴜsᴇʀ ꜰᴏᴜɴᴅ</blockquote>
+›› **ɪᴅ:** `{user['_id']}`
+›› **ᴜsᴇʀɴᴀᴍᴇ:** {uname}
+›› **ɴᴀᴍᴇ:** {name}
+›› **ʙᴀɴɴᴇᴅ:** {"✓ ʏᴇs" if is_banned else "✗ ɴᴏ"}
+›› **ᴘʀᴇᴍɪᴜᴍ:** {"✓ ʏᴇs" if is_pro else "✗ ɴᴏ"}"""
+
+        await query.message.edit_text(msg,
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('‹ ʙᴀᴄᴋ', 'users_panel')]]))
+
+    except ListenerTimeout:
+        await query.message.edit_text("**✗ ᴛɪᴍᴇᴏᴜᴛ!**",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('‹ ʙᴀᴄᴋ', 'users_panel')]]))        

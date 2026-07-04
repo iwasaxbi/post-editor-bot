@@ -93,8 +93,32 @@ class MongoDB:
     async def present_user(self, user_id: int) -> bool:
         return bool(await self.user_data.find_one({'_id': user_id}, {"_id": 1}))
 
-    async def add_user(self, user_id: int, ban: bool = False):
-        await self.user_data.insert_one({'_id': user_id, 'ban': ban})
+    async def add_user(self, user_id: int, ban: bool = False, username: str = None, first_name: str = None):
+        await self.user_data.insert_one({
+            '_id': user_id,
+            'ban': ban,
+            'username': username,
+            'first_name': first_name,
+            'joined_at': datetime.now()
+        })
+
+    async def update_user_info(self, user_id: int, username: str = None, first_name: str = None):
+        await self.user_data.update_one(
+            {'_id': user_id},
+            {'$set': {'username': username, 'first_name': first_name}}
+        )
+
+    async def get_users_list(self, limit: int = 50, skip: int = 0) -> list:
+        cursor = self.user_data.find({}).sort('joined_at', -1).skip(skip).limit(limit)
+        return [doc async for doc in cursor]
+
+    async def get_total_users_count(self) -> int:
+        return await self.user_data.count_documents({})
+
+    async def search_user(self, query: str) -> dict:
+        if query.lstrip('-').isdigit():
+            return await self.user_data.find_one({'_id': int(query)})
+        return await self.user_data.find_one({'username': {'$regex': f'^{query.lstrip("@")}$', '$options': 'i'}})
 
     async def full_userbase(self) -> list[int]:
         cursor = self.user_data.find({}, {"_id": 1})

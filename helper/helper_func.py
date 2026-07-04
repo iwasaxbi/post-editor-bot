@@ -263,7 +263,7 @@ def force_sub(func):
             await msg.delete()
             return await func(client, message)
 
-       buttons = []
+        buttons = []
         channels_message = (
             "<blockquote>✦ ᴀʟᴍᴏsᴛ ᴛʜᴇʀᴇ!</blockquote>\n\n"
             "ᴊᴜsᴛ ᴀ ᴛɪɴʏ sᴛᴇᴘ ʙᴇғᴏʀᴇ ʏᴏᴜʀ ꜰɪʟᴇ ᴜɴʟᴏᴄᴋs ⋆"

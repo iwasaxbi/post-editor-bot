@@ -46,8 +46,22 @@ async def start_command(client: Client, message: Message):
     user_id = message.from_user.id
     present = await client.mongodb.present_user(user_id)
     if not present:
-        try: await client.mongodb.add_user(user_id)
+        try:
+            await client.mongodb.add_user(
+                user_id,
+                username=message.from_user.username,
+                first_name=message.from_user.first_name
+            )
         except Exception as e: client.LOGGER(__name__, client.name).warning(f"Error adding a user:\n{e}")
+    else:
+        try:
+            await client.mongodb.update_user_info(
+                user_id,
+                username=message.from_user.username,
+                first_name=message.from_user.first_name
+            )
+        except Exception:
+            pass
 
     is_banned = await client.mongodb.is_banned(user_id)
     if is_banned: return await message.reply("**You have been banned from using this bot!**")

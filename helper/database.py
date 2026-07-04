@@ -613,14 +613,14 @@ async def get_last_shown_photo(self, photo_type: str) -> str:
         doc = await self.settings_data.find_one({"_id": f"last_shown_{photo_type}"})
         return doc.get("file_id", "") if doc else ""
 
-async def set_last_shown_photo(self, photo_type: str, file_id: str):
+    async def set_last_shown_photo(self, photo_type: str, file_id: str):
         await self.settings_data.update_one(
             {"_id": f"last_shown_{photo_type}"},
             {"$set": {"file_id": file_id}},
             upsert=True
-        )        
+        )
 
-async def cleanup_corrupt_users(self) -> int:
+    async def cleanup_corrupt_users(self) -> int:
         """Non-integer _id waale corrupt entries (settings docs jo galti se users collection mein aa gaye) hata deta hai."""
         cursor = self.user_data.find({}, {"_id": 1})
         bad_ids = []
@@ -629,4 +629,4 @@ async def cleanup_corrupt_users(self) -> int:
                 bad_ids.append(doc["_id"])
         if bad_ids:
             await self.user_data.delete_many({"_id": {"$in": bad_ids}})
-        return len(bad_ids)        
+        return len(bad_ids)

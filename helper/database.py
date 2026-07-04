@@ -609,7 +609,7 @@ class MongoDB:
     async def set_free_wait_seconds(self, seconds: int):
         await self.update_bot_setting("free_wait_seconds", seconds) 
 
-async def get_last_shown_photo(self, photo_type: str) -> str:
+    async def get_last_shown_photo(self, photo_type: str) -> str:
         doc = await self.settings_data.find_one({"_id": f"last_shown_{photo_type}"})
         return doc.get("file_id", "") if doc else ""
 

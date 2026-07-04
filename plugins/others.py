@@ -497,3 +497,12 @@ async def preview_limit(client: Client, query: CallbackQuery):
 async def handle_get_files_unlock(client: Client, query: CallbackQuery):
     from helper.helper_func import handle_get_files_unlock as _handler
     await _handler(client, query)
+
+#===============================================================#
+
+@Client.on_callback_query(filters.regex('^help_page_1$'))
+async def help_page_1(client: Client, query: CallbackQuery):
+    await query.answer(
+        "⚡ These features are for admins & owners. Contact the owner for access.",
+        show_alert=True
+    )    

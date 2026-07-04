@@ -1,41 +1,32 @@
+import os
 import logging
 from logging.handlers import RotatingFileHandler
-
 # Bot Configuration
 LOG_FILE_NAME = "bot.log"
 PORT = 7860
-OWNER_ID = 7699908655
-
+OWNER_ID = int(os.environ.get("OWNER_ID", "0"))
 MSG_EFFECT = 5046509860389126442
-
 SHORT_URL = "linkshortify.com" 
 SHORT_API = "" 
 SHORT_TUT = "https://t.me/How_to_Download_7x/26"
-
 # Bot Credentials
 SESSION = "axbi_store"
 TOKEN = "8829783549:AAFZB0S4xfGnJQmyHex0lyd9OYkL_eFvTeI"
 API_ID = 33020849
 API_HASH = "76378534b0295cbf270b35e088c3f314"
 WORKERS = 5
-
 # Database Configuration (Fixed Duplicate Assignment)
 DB_URI = "mongodb+srv://axbiuser:Insaneavii9%40@cluster0.ii9tdbq.mongodb.net/?appName=Cluster0&tlsAllowInvalidCertificates=true"
 DB_NAME = "axbi_db"
-
 # Force Subscription Channels
 FSUBS = [] 
-
 # Database Channel (Primary)
 DB_CHANNEL = -1004381713506
-
 # Admin IDs
-ADMINS = [7699908655]
-
+ADMINS = [OWNER_ID] if OWNER_ID else []
 # Bot Settings
 DISABLE_BTN = True
 PROTECT = True
-
 # Messages Configuration
 MESSAGES = {
     "START": "<b>›› ʜᴇʏ!!, {first} ~\n\nɪ ᴀᴍ ᴀ ᴘᴏᴡᴇʀꜰᴜʟ ꜰɪʟᴇ sᴛᴏʀᴇ ʙᴏᴛ. ɪ ᴄᴀɴ sᴛᴏʀᴇ ꜰɪʟᴇs ɪɴ ᴘʀɪᴠᴀᴛᴇ ᴄʜᴀɴɴᴇʟs ᴀɴᴅ sʜᴀʀᴇ ᴛʜᴇᴍ ᴡɪᴛʜ ᴜsᴇʀs ᴠɪᴀ ʟɪɴᴋs.</b>",
@@ -48,7 +39,6 @@ MESSAGES = {
     "SHORT_PIC": "https://telegra.ph/file/7a16ef7abae23bd238c82-b8fbdcb05422d71974.jpg",
     "SHORT": "https://telegra.ph/file/8aaf4df8c138c6685dcee-05d3b183d4978ec347.jpg"
 }
-
 def LOGGER(name: str, client_name: str) -> logging.Logger:
     logger = logging.getLogger(name)
     if not logger.handlers:  # ✅ FIX: handlers sirf ek baar add karo
@@ -63,5 +53,4 @@ def LOGGER(name: str, client_name: str) -> logging.Logger:
         logger.setLevel(logging.INFO)
         logger.addHandler(file_handler)
         logger.addHandler(stream_handler)
-
     return logger

@@ -286,7 +286,7 @@ def force_sub(func):
                     request_status = await client.mongodb.get_join_request_status(user_id, channel_id)
                     if request_status == "pending":
                         continue
-                buttons.append(InlineKeyboardButton(channel_name, url=channel_link))
+               buttons.append(InlineKeyboardButton(f"➤ {channel_name}", url=channel_link))
 
         # I've Joined callback button — hamesha dikhega
         payload = ""
@@ -297,7 +297,7 @@ def force_sub(func):
         except Exception:
             pass
 
-        buttons.append(InlineKeyboardButton("✦ ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ", callback_data=f"fsub_check#{payload}"))
+       buttons.append(InlineKeyboardButton("› ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ", callback_data=f"fsub_check#{payload}"))
 
         buttons_markup = InlineKeyboardMarkup([[btn] for btn in buttons]) if buttons else None
 

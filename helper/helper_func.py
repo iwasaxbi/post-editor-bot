@@ -323,6 +323,7 @@ def force_sub(func):
 
 #===============================================================#
 
+@Client.on_callback_query(filters.regex(r"^fsub_check#"))
 async def handle_fsub_check(client: Client, query):
     user_id = query.from_user.id
     data = query.data.split("#")

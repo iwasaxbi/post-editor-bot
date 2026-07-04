@@ -781,7 +781,7 @@ async def users_panel(client, query):
         return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
     await query.answer()
 
-   page = 0
+    page = 0
     last_part = query.data.split("_")[-1]
     if last_part.isdigit():
         page = int(last_part)

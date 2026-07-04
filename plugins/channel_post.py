@@ -15,7 +15,7 @@ async def channel_post(client: Client, message: Message):
         return
 
     if not message.from_user or message.from_user.id not in client.admins:
-        return await message.reply(client.reply_text)
+        return await message.reply(client.reply_text or "ɪ ᴅᴏɴ'ᴛ ᴜɴᴅᴇʀsᴛᴀɴᴅ ᴛʜɪs. ᴜsᴇ /start ᴛᴏ ʙᴇɢɪɴ.")
         
     reply_text = await message.reply_text("Please Wait...!", quote = True)
     try:

@@ -297,7 +297,7 @@ def force_sub(func):
         except Exception:
             pass
 
-       buttons.append(InlineKeyboardButton("› ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ", callback_data=f"fsub_check#{payload}"))
+        buttons.append(InlineKeyboardButton("› ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ", callback_data=f"fsub_check#{payload}"))
 
         buttons_markup = InlineKeyboardMarkup([[btn] for btn in buttons]) if buttons else None
 

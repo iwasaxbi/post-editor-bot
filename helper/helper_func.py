@@ -263,9 +263,13 @@ def force_sub(func):
             await msg.delete()
             return await func(client, message)
 
-        buttons = []
-        channels_message = f"{client.messages.get('FSUB', '')}\n\n"
+       buttons = []
+        channels_message = (
+            "<blockquote>✦ ᴀʟᴍᴏsᴛ ᴛʜᴇʀᴇ!</blockquote>\n\n"
+            "ᴊᴜsᴛ ᴀ ᴛɪɴʏ sᴛᴇᴘ ʙᴇғᴏʀᴇ ʏᴏᴜʀ ꜰɪʟᴇ ᴜɴʟᴏᴄᴋs ⋆"
+        )
 
+        channel_count = 0
         for channel_id, (channel_name, channel_link, request, timer) in client.fsub_dict.items():
             status = statuses.get(channel_id, None)
 
@@ -286,9 +290,13 @@ def force_sub(func):
                     request_status = await client.mongodb.get_join_request_status(user_id, channel_id)
                     if request_status == "pending":
                         continue
-                buttons.append(InlineKeyboardButton(f"➤ {channel_name}", url=channel_link))
+                channel_count += 1
+                buttons.append(InlineKeyboardButton(f"✦ ᴊᴏɪɴ {channel_count}", url=channel_link))
 
-        # I've Joined callback button — hamesha dikhega
+        # Buttons ko 2-2 ki rows mein group karo (fallback 1 per row agar odd count ho)
+        rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
+
+        # I've Joined callback button — hamesha akela ek row mein, sabse neeche
         payload = ""
         try:
             from_link = (message.text or "").split(" ")
@@ -297,9 +305,9 @@ def force_sub(func):
         except Exception:
             pass
 
-        buttons.append(InlineKeyboardButton("› ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ", callback_data=f"fsub_check#{payload}"))
+        rows.append([InlineKeyboardButton("› ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ", callback_data=f"fsub_check#{payload}")])
 
-        buttons_markup = InlineKeyboardMarkup([[btn] for btn in buttons]) if buttons else None
+        buttons_markup = InlineKeyboardMarkup(rows) if buttons else None
 
         try:
             await msg.edit_text(text=channels_message, reply_markup=buttons_markup)
@@ -337,8 +345,8 @@ async def handle_fsub_check(client: Client, query):
         else:
             await client.send_message(user_id, "✦ ᴠᴇʀɪꜰɪᴇᴅ — ʏᴏᴜ'ʀᴇ ɢᴏᴏᴅ ᴛᴏ ɢᴏ")
     else:
-        await query.answer(
-            "✦ sᴛɪʟʟ ɴᴏᴛ ᴊᴏɪɴᴇᴅ — ᴘʟᴇᴀsᴇ ᴊᴏɪɴ ᴀʟʟ ᴄʜᴀɴɴᴇʟs",
+      await query.answer(
+            "✦ ᴏᴏᴘs, ɴᴏᴛ ʏᴇᴛ ~ ᴊᴏɪɴ ᴀʟʟ ᴄʜᴀɴɴᴇʟs ꜰɪʀsᴛ ✧",
             show_alert=True
         )
 

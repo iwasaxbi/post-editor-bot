@@ -541,3 +541,40 @@ class MongoDB:
                 {"created_at": {"$exists": False}},
             ]
         })
+
+    # ============================================================
+    # REFER & EARN (credits system)
+    # ============================================================
+    async def get_refer_data(self, user_id: int) -> dict:
+        doc = await self.settings_data.find_one({"_id": f"refer_{user_id}"})
+        return {
+            "credits": doc.get("credits", 0) if doc else 0,
+            "referral_count": doc.get("referral_count", 0) if doc else 0,
+        }
+
+    async def add_referral(self, referrer_id: int, referred_id: int) -> bool:
+        doc = await self.settings_data.find_one({"_id": f"refer_{referrer_id}"})
+        referred_list = doc.get("referred_users", []) if doc else []
+        if referred_id in referred_list:
+            return False
+        referred_list.append(referred_id)
+        await self.settings_data.update_one(
+            {"_id": f"refer_{referrer_id}"},
+            {
+                "$set": {"referred_users": referred_list},
+                "$inc": {"credits": 20, "referral_count": 1}
+            },
+            upsert=True
+        )
+        return True
+
+    async def use_refer_credit(self, user_id: int) -> bool:
+        doc = await self.settings_data.find_one({"_id": f"refer_{user_id}"})
+        credits = doc.get("credits", 0) if doc else 0
+        if credits > 0:
+            await self.settings_data.update_one(
+                {"_id": f"refer_{user_id}"},
+                {"$inc": {"credits": -1}}
+            )
+            return True
+        return False    

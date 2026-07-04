@@ -592,3 +592,13 @@ async def my_profile(client: Client, query: CallbackQuery):
     except Exception:
         await client.send_message(user_id, text, reply_markup=InlineKeyboardMarkup(buttons))
     await query.answer()    
+
+#===============================================================#
+
+@Client.on_message(filters.command('cleanupusers') & filters.private)
+async def cleanup_users_command(client: Client, message: Message):
+    if message.from_user.id not in client.admins:
+        return await message.reply(client.reply_text)
+
+    removed = await client.mongodb.cleanup_corrupt_users()
+    await message.reply(f"**✓ ᴄʟᴇᴀɴᴜᴘ ᴅᴏɴᴇ!**\n\n›› ʀᴇᴍᴏᴠᴇᴅ `{removed}` ᴄᴏʀʀᴜᴘᴛ ᴇɴᴛʀɪᴇs")

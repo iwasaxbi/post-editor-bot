@@ -500,9 +500,50 @@ async def handle_get_files_unlock(client: Client, query: CallbackQuery):
 
 #===============================================================#
 
+#===============================================================#
+
+FEATURE_INFO = {
+    "settings":     "sᴇᴛᴛɪɴɢs — ᴄᴏɴꜰɪɢᴜʀᴇ ꜰsᴜʙ, ᴅʙ ᴄʜᴀɴɴᴇʟs, ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇ & ᴍᴏʀᴇ",
+    "preview":      "ᴘʀᴇᴠɪᴇᴡ — sᴇᴇ ʜᴏᴡ ᴡᴀɪᴛ ᴛɪᴍᴇʀ & ʟɪᴍɪᴛ ɴᴜᴅɢᴇ ʟᴏᴏᴋ ꜰᴏʀ ᴜsᴇʀs",
+    "db":           "ᴅʙ ᴄʜᴀɴɴᴇʟs — ᴍᴀɴᴀɢᴇ ꜰɪʟᴇ sᴛᴏʀᴀɢᴇ ᴄʜᴀɴɴᴇʟs",
+    "admins":       "ᴀᴅᴍɪɴs — ᴀᴅᴅ ᴏʀ ʀᴇᴍᴏᴠᴇ ʙᴏᴛ ᴀᴅᴍɪɴs",
+    "photos":       "ᴘʜᴏᴛᴏs — ᴍᴀɴᴀɢᴇ ʀᴀɴᴅᴏᴍ ᴘʜᴏᴛᴏ ᴘᴏᴏʟs ꜰᴏʀ ᴇᴠᴇʀʏ sᴇᴄᴛɪᴏɴ",
+    "texts":        "ᴛᴇxᴛs — ᴇᴅɪᴛ sᴛᴀʀᴛ, ꜰsᴜʙ, ᴀʙᴏᴜᴛ & ʀᴇᴘʟʏ ᴍᴇssᴀɢᴇs",
+    "postmanager":  "ᴘᴏsᴛ ᴍᴀɴᴀɢᴇʀ — ᴀᴜᴛᴏ-ᴅᴇᴛᴇᴄᴛ & ᴘᴏsᴛ ꜰɪʟᴇs ᴛᴏ ᴄʜᴀɴɴᴇʟs",
+    "broadcast":    "ʙʀᴏᴀᴅᴄᴀsᴛ — sᴇɴᴅ ᴍᴇssᴀɢᴇ ᴛᴏ ᴀʟʟ ʙᴏᴛ ᴜsᴇʀs",
+}
+
 @Client.on_callback_query(filters.regex('^help_page_1$'))
 async def help_page_1(client: Client, query: CallbackQuery):
+    buttons = [
+        [InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="locked_feature#settings")],
+        [InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="locked_feature#preview")],
+        [InlineKeyboardButton("ᴅʙ ᴄʜᴀɴɴᴇʟs", callback_data="locked_feature#db")],
+        [InlineKeyboardButton("ᴀᴅᴍɪɴs", callback_data="locked_feature#admins")],
+        [InlineKeyboardButton("ᴘʜᴏᴛᴏs", callback_data="locked_feature#photos")],
+        [InlineKeyboardButton("ᴛᴇxᴛs", callback_data="locked_feature#texts")],
+        [InlineKeyboardButton("ᴘᴏsᴛ ᴍᴀɴᴀɢᴇʀ", callback_data="locked_feature#postmanager")],
+        [InlineKeyboardButton("ʙʀᴏᴀᴅᴄᴀsᴛ", callback_data="locked_feature#broadcast")],
+        [InlineKeyboardButton("ʙᴀᴄᴋ", callback_data="home"), InlineKeyboardButton("ʜᴏᴍᴇ", callback_data="home")]
+    ]
+
+    text = (
+        "<blockquote>✦ ʙᴏᴛ ꜰᴇᴀᴛᴜʀᴇs</blockquote>\n"
+        "›› ᴛᴀᴘ ᴀɴʏ ꜰᴇᴀᴛᴜʀᴇ ᴛᴏ sᴇᴇ ᴡʜᴀᴛ ɪᴛ ᴅᴏᴇs"
+    )
+
+    try:
+        await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(buttons))
+    except Exception:
+        await client.send_message(query.from_user.id, text, reply_markup=InlineKeyboardMarkup(buttons))
+    await query.answer()
+
+
+@Client.on_callback_query(filters.regex(r'^locked_feature#(\w+)$'))
+async def locked_feature(client: Client, query: CallbackQuery):
+    key = query.data.split("#", 1)[1]
+    desc = FEATURE_INFO.get(key, "")
     await query.answer(
-        "⚡ These features are for admins & owners. Contact the owner for access.",
+        f"✦ {desc}\n\n›› ꜰᴏʀ ᴏᴡɴᴇʀ & ᴀᴅᴍɪɴs ᴏɴʟʏ, ᴄᴏɴᴛᴀᴄᴛ ᴏᴡɴᴇʀ ꜰᴏʀ ᴀᴄᴄᴇss",
         show_alert=True
-    )    
+    )

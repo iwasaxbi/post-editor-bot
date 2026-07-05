@@ -250,3 +250,51 @@ async def new_post(client: Client, message: Message):
     except Exception as e:
         print(e)
         pass
+
+_custom_batch_state = {}
+
+@Client.on_message(filters.private & filters.command(["custom_batch"]))
+async def custom_batch_start(client: Client, message: Message):
+    if message.from_user.id not in client.admins:
+        return
+    _custom_batch_state[message.from_user.id] = []
+    await message.reply_text(
+        "🟢 Custom batch mode ON.\nAb messages bhejo (forward ya normal, kisi bhi source se).\nKhatam hone par /done bhejo."
+    )
+
+@Client.on_message(filters.private & filters.command(["done"]))
+async def custom_batch_done(client: Client, message: Message):
+    if message.from_user.id not in client.admins:
+        return
+    ids = _custom_batch_state.pop(message.from_user.id, None)
+    if ids is None:
+        return await message.reply_text("❌ Koi custom_batch active nahi hai.")
+    if not ids:
+        return await message.reply_text("❌ Koi message add nahi kiya gaya.")
+
+    id_string = "_".join(str(i) for i in ids)
+    string = f"cbatch-{abs(client.db)}-{id_string}"
+    base64_string = await encode(string)
+    link = f"https://t.me/{client.username}?start={base64_string}"
+
+    await message.reply_text(f"<b>Custom batch ready ✅</b>\n\n{link}", disable_web_page_preview=True)
+
+@Client.on_message(filters.private & filters.incoming & ~filters.command(["custom_batch", "done"]), group=5)
+async def custom_batch_collector(client: Client, message: Message):
+    if message.from_user.id not in client.admins:
+        return
+    if message.from_user.id not in _custom_batch_state:
+        return  # state active nahi hai, ignore — normal flow chalega
+
+    try:
+        copied = await message.copy(chat_id=client.db, disable_notification=True)
+    except FloodWait as e:
+        await asyncio.sleep(e.x)
+        copied = await message.copy(chat_id=client.db, disable_notification=True)
+    except Exception as e:
+        print(e)
+        return await message.reply_text("❌ Message store karne mein error aaya.")
+
+    _custom_batch_state[message.from_user.id].append(copied.id)
+    await message.reply_text(f"✅ Added ({len(_custom_batch_state[message.from_user.id])} total). /done jab khatam ho.")
+    message.stop_propagation()        

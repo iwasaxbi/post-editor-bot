@@ -242,7 +242,7 @@ async def new_post(client: Client, message: Message):
 
     # Agar koi custom button nahi mila tabhi default share url button banega
     if not custom_btn_added:
-        buttons.append([InlineKeyboardButton("🔁 Share URL", url=f'https://telegram.me/share/url?url={link}')])
+        buttons.append([InlineKeyboardButton("Share URL", url=f'https://telegram.me/share/url?url={link}')])
             
     reply_markup = InlineKeyboardMarkup(buttons)
     try:
@@ -279,7 +279,13 @@ async def custom_batch_done(client: Client, message: Message):
 
     await message.reply_text(f"<b>Custom batch ready ✅</b>\n\n{link}", disable_web_page_preview=True)
 
-@Client.on_message(filters.private & filters.incoming & ~filters.command(["custom_batch", "done"]), group=5)
+# ✅ FIX 1: group=5 → group=-200 taaki post_manager.py ka group=-100 wala
+#    forward/link-catch-all handler chalne se PEHLE hi ye collector chal
+#    jaaye aur stop_propagation() kar de — isse dono handlers ek saath
+#    trigger hoke "link + collector" dono chalne wala bug fix ho gaya.
+# ✅ FIX 2: FloodWait.x → FloodWait.value (Pyrogram 2.x mein .x attribute
+#    exist nahi karta, isse AttributeError crash ho raha tha).
+@Client.on_message(filters.private & filters.incoming & ~filters.command(["custom_batch", "done"]), group=-200)
 async def custom_batch_collector(client: Client, message: Message):
     if message.from_user.id not in client.admins:
         return
@@ -289,7 +295,7 @@ async def custom_batch_collector(client: Client, message: Message):
     try:
         copied = await message.copy(chat_id=client.db, disable_notification=True)
     except FloodWait as e:
-        await asyncio.sleep(e.x)
+        await asyncio.sleep(e.value)
         copied = await message.copy(chat_id=client.db, disable_notification=True)
     except Exception as e:
         print(e)
@@ -297,4 +303,4 @@ async def custom_batch_collector(client: Client, message: Message):
 
     _custom_batch_state[message.from_user.id].append(copied.id)
     await message.reply_text(f"✅ Added ({len(_custom_batch_state[message.from_user.id])} total). /done jab khatam ho.")
-    message.stop_propagation()        
+    message.stop_propagation()

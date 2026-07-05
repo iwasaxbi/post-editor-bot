@@ -8,7 +8,7 @@ from helper.helper_func import encode
 
 #===============================================================#
 
-@Client.on_message(filters.private & ~filters.command(['start', 'shortner','users','broadcast','batch','genlink','stats', 'pbroadcast', 'db', 'adddb', 'add_db', 'removedb', 'rm_db', 'ban', 'unban', 'addpremium', 'delpremium', 'premiumusers', 'request', 'profile', 'plans', 'setqr', 'cleanupusers', 'custom_batch', 'done']))
+@Client.on_message(filters.private & ~filters.command(['start', 'shortner','users','broadcast','batch','genlink','stats', 'pbroadcast', 'db', 'adddb', 'add_db', 'removedb', 'rm_db', 'ban', 'unban', 'addpremium', 'delpremium', 'premiumusers', 'request', 'profile', 'plans', 'setqr', 'cleanupusers', 'custom_batch']))
 async def channel_post(client: Client, message: Message):
     # ✅ FIX: Agar admin edit mode mein hai, toh ye handler text ko link-generator mein nahi fasaega
     if message.from_user and message.from_user.id in _edit_states:
@@ -272,8 +272,20 @@ async def custom_batch_done(client: Client, message: Message):
     if not ids:
         return await message.reply_text("❌ Koi message add nahi kiya gaya.")
 
-    id_string = "_".join(str(i) for i in ids)
-    string = f"cbatch-{abs(client.db)}-{id_string}"
+    # ✅ FIX: Poori ID list ko link mein encode karne se payload 64-char
+    # Telegram limit se bahar chala jata tha (isliye link click karne par
+    # kuch hota hi nahi tha — Telegram silently drop kar deta tha).
+    # Ab sirf ek chhota batch_id link mein jaata hai, poori list (order
+    # exactly waisa hi jaisa collect hua) DB mein store hoti hai.
+    batch_id = str(uuid.uuid4())[:8]
+    db = getattr(client, "mongodb", None)
+    if db:
+        await db.save_recent_batch(batch_id, {
+            "channel_id": client.db,
+            "message_ids": ids,
+        })
+
+    string = f"cbatch2-{batch_id}"
     base64_string = await encode(string)
     link = f"https://t.me/{client.username}?start={base64_string}"
 

@@ -285,7 +285,7 @@ async def custom_batch_done(client: Client, message: Message):
 #    trigger hoke "link + collector" dono chalne wala bug fix ho gaya.
 # ✅ FIX 2: FloodWait.x → FloodWait.value (Pyrogram 2.x mein .x attribute
 #    exist nahi karta, isse AttributeError crash ho raha tha).
-@Client.on_message(filters.private & filters.incoming & ~filters.command(["custom_batch", "done"]), group=-200)
+@Client.on_message(filters.private & filters.incoming & ~filters.command(["custom_batch", "done", "start"]), group=-200)
 async def custom_batch_collector(client: Client, message: Message):
     if message.from_user.id not in client.admins:
         return

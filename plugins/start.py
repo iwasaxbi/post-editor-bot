@@ -109,7 +109,17 @@ async def start_command(client: Client, message: Message):
             # ko decode karne ke liye alag branch. Purana "get-..." wala
             # decode logic bilkul waisa hi neeche "else:" ke andar hai,
             # kuch bhi delete/change nahi kiya gaya.
-            if string.startswith("cbatch-"):
+            # ✅ NEW: naya chhota-payload format ("cbatch2-<batch_id>") —
+            # poori ID list ab DB se aati hai, order bilkul waisa hi jaisa
+            # collect hua tha (list order untouched).
+            if string.startswith("cbatch2-"):
+                batch_id = string.split("cbatch2-", 1)[1]
+                batch_data = await client.mongodb.get_recent_batch(batch_id)
+                if not batch_data:
+                    return await message.reply("⚠️ Invalid or expired link.")
+                source_channel_id = batch_data["channel_id"]
+                ids = batch_data["message_ids"]
+            elif string.startswith("cbatch-"):
                 parts = string.split("-")
                 source_channel_id = -int(parts[1])
                 ids = [int(x) for x in parts[2].split("_")]

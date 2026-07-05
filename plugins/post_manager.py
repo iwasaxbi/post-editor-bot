@@ -81,6 +81,24 @@ async def _safe_get_db(client: Client):
     return None
 
 # ═══════════════════════════════════════════════════════════
+# STATE EXPIRY HELPER — 5 minute se purana edit-state ab
+# automatically invalid/stuck nahi manega, khud clear ho jayega.
+# Isse manual /resetstate command ki zarurat nahi padegi.
+# ═══════════════════════════════════════════════════════════
+STATE_EXPIRY_SECONDS = 300  # 5 minutes
+
+def _get_valid_state(user_id: int):
+    """_edit_states se state nikalta hai, agar expired hai to khud hata deta hai aur None return karta hai."""
+    state = _edit_states.get(user_id)
+    if not state:
+        return None
+    ts = state.get("ts")
+    if ts and (datetime.now() - ts).total_seconds() > STATE_EXPIRY_SECONDS:
+        _edit_states.pop(user_id, None)
+        return None
+    return state
+
+# ═══════════════════════════════════════════════════════════
 # PART 2 — MESSAGE INCOMING & FORWARD ROUTER
 # ═══════════════════════════════════════════════════════════
 
@@ -131,7 +149,10 @@ async def handle_direct_forward(client: Client, message: Message):
             log.info("[post_manager] Message is a command, ignoring (not a forward/link).")
             return
 
-        state = _edit_states.get(message.from_user.id)
+        # CRITICAL FIX: purana .get() ki jagah ab _get_valid_state() use karte hain
+        # jo automatically 5-min se purana/stuck state clear kar deta hai — isse
+        # link generator kabhi permanently "stuck" nahi hoga.
+        state = _get_valid_state(message.from_user.id)
         if state and state.get("action"):
             action = state["action"]
             target_msg_id = state["target_msg_id"]
@@ -221,7 +242,7 @@ async def handle_direct_forward(client: Client, message: Message):
             except Exception as e:
                 log.info(f"[post_manager] Could not delete user's edit-input message: {e}")
 
-            _edit_states[message.from_user.id] = {"target_msg_id": target_msg_id, "panel_msg_id": state["panel_msg_id"]}
+            _edit_states[message.from_user.id] = {"target_msg_id": target_msg_id, "panel_msg_id": state["panel_msg_id"], "ts": datetime.now()}
 
             try:
                 await client.edit_message_text(
@@ -279,7 +300,7 @@ async def handle_direct_forward(client: Client, message: Message):
         log.info(f"[post_manager] FAILED to send panel reply: {e}")
         return
 
-    _edit_states[message.from_user.id] = {"target_msg_id": unique_key, "panel_msg_id": res.id}
+    _edit_states[message.from_user.id] = {"target_msg_id": unique_key, "panel_msg_id": res.id, "ts": datetime.now()}
     message.stop_propagation()
 
 # ═══════════════════════════════════════════════════════════
@@ -356,7 +377,8 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
     _edit_states[admin_id] = {
         "target_msg_id": target_msg_id,
         "panel_msg_id": cq.message.id,
-        "action": f"edit_{action}"
+        "action": f"edit_{action}",
+        "ts": datetime.now()
     }
 
     prompts = {

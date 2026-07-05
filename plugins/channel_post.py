@@ -277,6 +277,13 @@ async def custom_batch_done(client: Client, message: Message):
     # kuch hota hi nahi tha — Telegram silently drop kar deta tha).
     # Ab sirf ek chhota batch_id link mein jaata hai, poori list (order
     # exactly waisa hi jaisa collect hua) DB mein store hoti hai.
+    # ✅ FIX: Async copy operations kabhi FloodWait/network ki wajah se
+    # thoda aage-peeche complete ho jaate hain, jisse list ka order shuffle
+    # ho sakta hai. IDs sort karne se hamesha chronological (jaisa bheja
+    # tha waisa hi) order guarantee hota hai — client.db mein har naya
+    # copy hamesha ek badhta hua message-ID leta hai.
+    ids = sorted(ids)
+
     batch_id = str(uuid.uuid4())[:8]
     db = getattr(client, "mongodb", None)
     if db:

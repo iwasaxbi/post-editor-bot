@@ -104,40 +104,50 @@ async def start_command(client: Client, message: Message):
 
         try:
             string = await decode(base64_string)
-            argument = string.split("-")
-            ids = []
-            source_channel_id = None
-            if len(argument) == 3:
-                encoded_start = int(argument[1]); encoded_end = int(argument[2])
-                primary_multiplier = abs(client.db)
-                start_primary = int(encoded_start / primary_multiplier); end_primary = int(encoded_end / primary_multiplier)
-                if encoded_start % primary_multiplier == 0 and encoded_end % primary_multiplier == 0:
-                    source_channel_id = client.db; start = start_primary; end = end_primary
-                else:
-                    db_channels = getattr(client, 'db_channels', {})
-                    for channel_id_str in db_channels.keys():
-                        channel_id = int(channel_id_str); channel_multiplier = abs(channel_id)
-                        start_test = int(encoded_start / channel_multiplier); end_test = int(encoded_end / channel_multiplier)
-                        if encoded_start % channel_multiplier == 0 and encoded_end % channel_multiplier == 0:
-                            source_channel_id = channel_id; start = start_test; end = end_test; break
-                    if source_channel_id is None: source_channel_id = client.db; start = start_primary; end = end_primary
-                ids = range(start, end + 1) if start <= end else list(range(start, end - 1, -1))
-            elif len(argument) == 2:
-                encoded_msg = int(argument[1])
-                if hasattr(client, 'db_channel') and client.db_channel:
-                    primary_multiplier = abs(client.db_channel.id)
-                    msg_id_primary = int(encoded_msg / primary_multiplier)
-                    if encoded_msg % primary_multiplier == 0:
-                        source_channel_id = client.db_channel.id; ids = [msg_id_primary]
+
+            # ✅ NEW: /custom_batch links ("cbatch-<channel_id>-<id1_id2_id3...>")
+            # ko decode karne ke liye alag branch. Purana "get-..." wala
+            # decode logic bilkul waisa hi neeche "else:" ke andar hai,
+            # kuch bhi delete/change nahi kiya gaya.
+            if string.startswith("cbatch-"):
+                parts = string.split("-")
+                source_channel_id = -int(parts[1])
+                ids = [int(x) for x in parts[2].split("_")]
+            else:
+                argument = string.split("-")
+                ids = []
+                source_channel_id = None
+                if len(argument) == 3:
+                    encoded_start = int(argument[1]); encoded_end = int(argument[2])
+                    primary_multiplier = abs(client.db)
+                    start_primary = int(encoded_start / primary_multiplier); end_primary = int(encoded_end / primary_multiplier)
+                    if encoded_start % primary_multiplier == 0 and encoded_end % primary_multiplier == 0:
+                        source_channel_id = client.db; start = start_primary; end = end_primary
                     else:
                         db_channels = getattr(client, 'db_channels', {})
                         for channel_id_str in db_channels.keys():
                             channel_id = int(channel_id_str); channel_multiplier = abs(channel_id)
-                            msg_id_test = int(encoded_msg / channel_multiplier)
-                            if encoded_msg % channel_multiplier == 0:
-                                source_channel_id = channel_id; ids = [msg_id_test]; break
-                        if source_channel_id is None: source_channel_id = client.db_channel.id if hasattr(client, 'db_channel') else client.db; ids = [msg_id_primary]
-                else: source_channel_id = client.db; ids = [int(encoded_msg / abs(client.db))]
+                            start_test = int(encoded_start / channel_multiplier); end_test = int(encoded_end / channel_multiplier)
+                            if encoded_start % channel_multiplier == 0 and encoded_end % channel_multiplier == 0:
+                                source_channel_id = channel_id; start = start_test; end = end_test; break
+                        if source_channel_id is None: source_channel_id = client.db; start = start_primary; end = end_primary
+                    ids = range(start, end + 1) if start <= end else list(range(start, end - 1, -1))
+                elif len(argument) == 2:
+                    encoded_msg = int(argument[1])
+                    if hasattr(client, 'db_channel') and client.db_channel:
+                        primary_multiplier = abs(client.db_channel.id)
+                        msg_id_primary = int(encoded_msg / primary_multiplier)
+                        if encoded_msg % primary_multiplier == 0:
+                            source_channel_id = client.db_channel.id; ids = [msg_id_primary]
+                        else:
+                            db_channels = getattr(client, 'db_channels', {})
+                            for channel_id_str in db_channels.keys():
+                                channel_id = int(channel_id_str); channel_multiplier = abs(channel_id)
+                                msg_id_test = int(encoded_msg / channel_multiplier)
+                                if encoded_msg % channel_multiplier == 0:
+                                    source_channel_id = channel_id; ids = [msg_id_test]; break
+                            if source_channel_id is None: source_channel_id = client.db_channel.id if hasattr(client, 'db_channel') else client.db; ids = [msg_id_primary]
+                    else: source_channel_id = client.db; ids = [int(encoded_msg / abs(client.db))]
         except Exception as e:
             client.LOGGER(__name__, client.name).warning(f"Error decoding base64: {e}")
             return await message.reply("⚠️ Invalid or expired link.")

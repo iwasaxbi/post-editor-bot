@@ -266,10 +266,10 @@ async def custom_batch_start(client: Client, message: Message):
 async def custom_batch_done(client: Client, message: Message):
     if message.from_user.id not in client.admins:
         return
-    ids = _custom_batch_state.pop(message.from_user.id, None)
-    if ids is None:
+    pairs = _custom_batch_state.pop(message.from_user.id, None)
+    if pairs is None:
         return await message.reply_text("❌ Koi custom_batch active nahi hai.")
-    if not ids:
+    if not pairs:
         return await message.reply_text("❌ Koi message add nahi kiya gaya.")
 
     # ✅ FIX: Poori ID list ko link mein encode karne se payload 64-char
@@ -277,12 +277,12 @@ async def custom_batch_done(client: Client, message: Message):
     # kuch hota hi nahi tha — Telegram silently drop kar deta tha).
     # Ab sirf ek chhota batch_id link mein jaata hai, poori list (order
     # exactly waisa hi jaisa collect hua) DB mein store hoti hai.
-    # ✅ FIX: Async copy operations kabhi FloodWait/network ki wajah se
-    # thoda aage-peeche complete ho jaate hain, jisse list ka order shuffle
-    # ho sakta hai. IDs sort karne se hamesha chronological (jaisa bheja
-    # tha waisa hi) order guarantee hota hai — client.db mein har naya
-    # copy hamesha ek badhta hua message-ID leta hai.
-    ids = sorted(ids)
+    # ✅ FIX: pehle copied.id (client.db mein copy hone ka order) se sort
+    # karte the, jo concurrent/async processing ki wajah se admin ke asli
+    # bhejne ke order se match nahi karta tha. Ab original message.id
+    # (jis order mein admin ne bheja) ke hisaab se sort karte hain, phir
+    # sirf copied ids nikalte hain — is se serial order guaranteed rehta hai.
+    ids = [copied_id for _, copied_id in sorted(pairs)]
 
     batch_id = str(uuid.uuid4())[:8]
     db = getattr(client, "mongodb", None)
@@ -325,6 +325,6 @@ async def custom_batch_collector(client: Client, message: Message):
         print(e)
         return await message.reply_text("❌ Message store karne mein error aaya.")
 
-    _custom_batch_state[message.from_user.id].append(copied.id)
+    _custom_batch_state[message.from_user.id].append((message.id, copied.id))
     await message.reply_text(f"✅ Added ({len(_custom_batch_state[message.from_user.id])} total). /done jab khatam ho.")
     message.stop_propagation()

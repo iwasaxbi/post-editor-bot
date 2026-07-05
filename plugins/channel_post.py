@@ -21,7 +21,7 @@ async def channel_post(client: Client, message: Message):
     try:
         post_message = await message.copy(chat_id = client.db, disable_notification=True)
     except FloodWait as e:
-        await asyncio.sleep(e.x)
+        await asyncio.sleep(e.value)
         post_message = await message.copy(chat_id = client.db, disable_notification=True)
     except Exception as e:
         print(e)
@@ -292,6 +292,11 @@ async def custom_batch_collector(client: Client, message: Message):
     if message.from_user.id not in _custom_batch_state:
         return  # state active nahi hai, ignore — normal flow chalega
 
+    # ✅ SAFETY: agar ye kisi bhi command jaisa text hai, collect mat karo
+    # (isse purana bug fix hua jahan '/done' khud hi ek batch item ban jata tha)
+    if message.text and message.text.strip().startswith("/"):
+        return
+
     try:
         copied = await message.copy(chat_id=client.db, disable_notification=True)
     except FloodWait as e:
@@ -299,7 +304,7 @@ async def custom_batch_collector(client: Client, message: Message):
         copied = await message.copy(chat_id=client.db, disable_notification=True)
     except Exception as e:
         print(e)
-        return await message.reply_text("❌ Message store karne mein error aaya.") 
+        return await message.reply_text("❌ Message store karne mein error aaya.")
 
     _custom_batch_state[message.from_user.id].append(copied.id)
     await message.reply_text(f"✅ Added ({len(_custom_batch_state[message.from_user.id])} total). /done jab khatam ho.")

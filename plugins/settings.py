@@ -629,6 +629,10 @@ async def rp_clear_pool(client, query):
 @Client.on_callback_query(filters.regex("^protect$"))
 async def protect(client, query):
     client.protect = False if client.protect else True
+    try:
+        await client.mongodb.update_bot_setting("protect", client.protect)
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(f"Failed to persist protect setting: {e}")
     return await settings(client, query)
 
 #===============================================================#
@@ -648,6 +652,10 @@ __sᴇɴᴅ ɴᴇᴡ ᴠᴀʟᴜᴇ (0 = ᴅɪsᴀʙʟᴇ, -1 = ɴᴏ ᴄʜᴀɴ
             timer = int(timer)
             if timer >= 0:
                 client.auto_del = timer
+                try:
+                    await client.mongodb.update_bot_setting("auto_del", timer)
+                except Exception as e:
+                    client.LOGGER(__name__, client.name).warning(f"Failed to persist auto_del setting: {e}")
                 return await query.message.edit_text(f'**✓ ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇ sᴇᴛ ᴛᴏ `{timer}` sᴇᴄᴏɴᴅs!**',
                     reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('‹ ʙᴀᴄᴋ', 'settings')]]))
             else:
@@ -855,4 +863,4 @@ async def search_user_prompt(client, query):
 
     except ListenerTimeout:
         await query.message.edit_text("**✗ ᴛɪᴍᴇᴏᴜᴛ!**",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('‹ ʙᴀᴄᴋ', 'users_panel')]]))        
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('‹ ʙᴀᴄᴋ', 'users_panel')]]))

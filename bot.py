@@ -84,6 +84,16 @@ class Bot(Client):
         except Exception as e:
             self.LOGGER(__name__, self.name).warning(f"Error syncing messages from database: {e}")
 
+        # FIX: Load persisted protect/auto_del settings from database so
+        # toggling them via the settings panel survives a bot restart.
+        # If the DB has nothing saved yet, falls back to config.py defaults.
+        try:
+            self.protect = await self.mongodb.get_bot_setting("protect", default=self.protect)
+            self.auto_del = await self.mongodb.get_bot_setting("auto_del", default=self.auto_del)
+            self.LOGGER(__name__, self.name).info(f"Loaded protect={self.protect}, auto_del={self.auto_del} from database.")
+        except Exception as e:
+            self.LOGGER(__name__, self.name).warning(f"Error loading protect/auto_del from database: {e}")
+
         # Load fsub channels from static config first
         if len(self.fsub) > 0:
             for channel in self.fsub:

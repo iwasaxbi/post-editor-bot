@@ -264,7 +264,13 @@ def force_sub(func):
             return await func(client, message)
 
         buttons = []
-        channels_message = (
+        # FIX (dynamic FSUB text): previously this was a hardcoded string and
+        # never read client.messages['FSUB'], so changing the FSUB text via
+        # the settings panel had no visible effect for end users. Now it
+        # uses the admin-configured FSUB text, falling back to the original
+        # default text if nothing has been set yet (so existing bots keep
+        # showing the exact same message as before).
+        default_channels_message = (
             "<blockquote>✦ ᴡᴀɪᴛ ᴀ ᴍᴏᴍᴇɴᴛ, ᴄᴜᴛɪᴇ~</blockquote>\n\n"
             "ɪ'ᴠᴇ ʙᴇᴇɴ ᴋᴇᴇᴘɪɴɢ ʏᴏᴜʀ ꜰɪʟᴇ sᴀғᴇ ᴀɴᴅ sᴏᴜɴᴅ, ʙᴜᴛ ɪ ᴄᴀɴ'ᴛ ʜᴀɴᴅ ɪᴛ ᴏᴠᴇʀ ᴊᴜsᴛ ʏᴇᴛ\n"
             "▔▔▔▔▔▔▔▔▔▔\n"
@@ -273,6 +279,7 @@ def force_sub(func):
             "▔▔▔▔▔▔▔▔▔▔\n"
             "≡ ʏᴏᴜʀ ꜰɪʟᴇ ɪs ᴏɴᴇ sᴛᴇᴘ ᴀᴡᴀʏ, ᴘʀᴏᴍɪsᴇ"
         )
+        channels_message = client.messages.get('FSUB') or default_channels_message
 
         channel_count = 0
         for channel_id, (channel_name, channel_link, request, timer) in client.fsub_dict.items():

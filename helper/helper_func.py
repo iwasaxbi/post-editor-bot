@@ -173,66 +173,83 @@ async def is_bot_admin(client, channel_id):
         return False, f"Unexpected error: {str(e)}"
 
 #===============================================================#
+# FIX (instant verification): the per-channel logic that used to run
+# sequentially inside a single `for` loop has been pulled out into its own
+# coroutine `_check_single_channel`. `check_subscription` now fires all of
+# these coroutines together with `asyncio.gather`, so N channels are checked
+# in parallel instead of one-by-one. Total wait time now equals the slowest
+# single channel check instead of the sum of all of them - this is what
+# makes the "I've joined" button feel instant even with multiple fsub
+# channels. All the original DB-update / join-request logic per channel is
+# unchanged, just moved into its own function.
+
+async def _check_single_channel(client, user_id, channel_id, channel_name, channel_link, request, timer):
+    try:
+        user = await client.get_chat_member(channel_id, user_id)
+        actual_status = user.status
+
+        if actual_status in {ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER}:
+            await client.mongodb.update_fsub_status(user_id, channel_id, "joined")
+            await client.mongodb.add_channel_user(channel_id, user_id)
+            if request and await client.mongodb.has_submitted_join_request(user_id, channel_id):
+                await client.mongodb.update_join_request_status(user_id, channel_id, "approved")
+            return channel_id, actual_status
+
+        if request:
+            has_request = await client.mongodb.has_submitted_join_request(user_id, channel_id)
+            if has_request:
+                request_status = await client.mongodb.get_join_request_status(user_id, channel_id)
+                if request_status == "approved":
+                    await client.mongodb.update_fsub_status(user_id, channel_id, "left")
+                    await client.mongodb.remove_join_request(user_id, channel_id)
+                    return channel_id, ChatMemberStatus.BANNED
+                else:
+                    await client.mongodb.update_fsub_status(user_id, channel_id, "request_submitted")
+                    return channel_id, ChatMemberStatus.MEMBER
+            else:
+                await client.mongodb.update_fsub_status(user_id, channel_id, "not_requested")
+                return channel_id, ChatMemberStatus.BANNED
+        else:
+            await client.mongodb.update_fsub_status(user_id, channel_id, "left")
+            await client.mongodb.remove_channel_user(channel_id, user_id)
+            return channel_id, ChatMemberStatus.BANNED
+
+    except UserNotParticipant:
+        await client.mongodb.update_fsub_status(user_id, channel_id, "left")
+        await client.mongodb.remove_channel_user(channel_id, user_id)
+        if request:
+            has_request = await client.mongodb.has_submitted_join_request(user_id, channel_id)
+            if has_request:
+                await client.mongodb.update_fsub_status(user_id, channel_id, "request_submitted")
+                return channel_id, ChatMemberStatus.MEMBER
+            else:
+                await client.mongodb.update_fsub_status(user_id, channel_id, "not_requested")
+                return channel_id, ChatMemberStatus.BANNED
+        else:
+            return channel_id, ChatMemberStatus.BANNED
+
+    except Forbidden:
+        client.LOGGER(__name__, client.name).warning(f"Bot lacks permission for {channel_name}.")
+        return channel_id, None
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(f"Error checking {channel_name}: {e}")
+        return channel_id, None
+
 
 async def check_subscription(client, user_id):
-    statuses = {}
-
     if not await client.mongodb.present_user(user_id):
         await client.mongodb.add_user(user_id)
 
-    for channel_id, (channel_name, channel_link, request, timer) in client.fsub_dict.items():
-        try:
-            user = await client.get_chat_member(channel_id, user_id)
-            actual_status = user.status
+    tasks = [
+        _check_single_channel(client, user_id, channel_id, channel_name, channel_link, request, timer)
+        for channel_id, (channel_name, channel_link, request, timer) in client.fsub_dict.items()
+    ]
 
-            if actual_status in {ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER}:
-                await client.mongodb.update_fsub_status(user_id, channel_id, "joined")
-                await client.mongodb.add_channel_user(channel_id, user_id)
-                if request and await client.mongodb.has_submitted_join_request(user_id, channel_id):
-                    await client.mongodb.update_join_request_status(user_id, channel_id, "approved")
-                statuses[channel_id] = actual_status
-                continue
+    if not tasks:
+        return {}
 
-            if request:
-                has_request = await client.mongodb.has_submitted_join_request(user_id, channel_id)
-                if has_request:
-                    request_status = await client.mongodb.get_join_request_status(user_id, channel_id)
-                    if request_status == "approved":
-                        await client.mongodb.update_fsub_status(user_id, channel_id, "left")
-                        await client.mongodb.remove_join_request(user_id, channel_id)
-                        statuses[channel_id] = ChatMemberStatus.BANNED
-                    else:
-                        await client.mongodb.update_fsub_status(user_id, channel_id, "request_submitted")
-                        statuses[channel_id] = ChatMemberStatus.MEMBER
-                else:
-                    await client.mongodb.update_fsub_status(user_id, channel_id, "not_requested")
-                    statuses[channel_id] = ChatMemberStatus.BANNED
-            else:
-                await client.mongodb.update_fsub_status(user_id, channel_id, "left")
-                await client.mongodb.remove_channel_user(channel_id, user_id)
-                statuses[channel_id] = ChatMemberStatus.BANNED
-
-        except UserNotParticipant:
-            await client.mongodb.update_fsub_status(user_id, channel_id, "left")
-            await client.mongodb.remove_channel_user(channel_id, user_id)
-            if request:
-                has_request = await client.mongodb.has_submitted_join_request(user_id, channel_id)
-                if has_request:
-                    await client.mongodb.update_fsub_status(user_id, channel_id, "request_submitted")
-                    statuses[channel_id] = ChatMemberStatus.MEMBER
-                else:
-                    await client.mongodb.update_fsub_status(user_id, channel_id, "not_requested")
-                    statuses[channel_id] = ChatMemberStatus.BANNED
-            else:
-                statuses[channel_id] = ChatMemberStatus.BANNED
-
-        except Forbidden:
-            client.LOGGER(__name__, client.name).warning(f"Bot lacks permission for {channel_name}.")
-            statuses[channel_id] = None
-        except Exception as e:
-            client.LOGGER(__name__, client.name).warning(f"Error checking {channel_name}: {e}")
-            statuses[channel_id] = None
-
+    results = await asyncio.gather(*tasks)
+    statuses = {channel_id: status for channel_id, status in results}
     return statuses
 
 #===============================================================#
@@ -244,23 +261,26 @@ def is_user_subscribed(statuses):
     ) and bool(statuses)
 
 #===============================================================#
+# FIX (no "wait a second..." placeholder): previously a placeholder message
+# was always sent immediately and then either deleted (if subscribed) or
+# edited into the channels list (if not). That extra send+delete/edit round
+# trip added visible lag to every single response, even for users who were
+# already subscribed. Now the subscription check (fast, concurrent - see
+# above) runs first with no message sent at all. If the user is already
+# subscribed, we go straight into `func` with zero extra messages - response
+# feels instant. Only if the user is NOT subscribed do we send the channels
+# list message (there was nothing to show earlier anyway, since we don't
+# know the join status until the check completes).
 
 def force_sub(func):
     async def wrapper(client: Client, message: Message):
         if not client.fsub_dict:
             return await func(client, message)
 
-        photo = client.messages.get('FSUB_PHOTO', '')
-        if photo:
-            msg = await message.reply_photo(caption="<b>ᴡᴀɪᴛ ᴀ sᴇᴄᴏɴᴅ.....</b>", photo=photo)
-        else:
-            msg = await message.reply("<code><b>ᴡᴀɪᴛ ᴀ sᴇᴄᴏɴᴅ.....</b></code>")
-
         user_id = message.from_user.id
         statuses = await check_subscription(client, user_id)
 
         if is_user_subscribed(statuses):
-            await msg.delete()
             return await func(client, message)
 
         buttons = []
@@ -321,15 +341,14 @@ def force_sub(func):
 
         buttons_markup = InlineKeyboardMarkup(rows) if buttons else None
 
+        photo = client.messages.get('FSUB_PHOTO', '')
         try:
-            await msg.edit_text(text=channels_message, reply_markup=buttons_markup)
+            if photo:
+                await message.reply_photo(caption=channels_message, photo=photo, reply_markup=buttons_markup)
+            else:
+                await message.reply(channels_message, reply_markup=buttons_markup)
         except Exception as e:
-            client.LOGGER(__name__, client.name).warning(f"Error updating force sub message: {e}")
-            try:
-                await msg.delete()
-                await message.reply(text=channels_message, reply_markup=buttons_markup)
-            except Exception:
-                pass
+            client.LOGGER(__name__, client.name).warning(f"Error sending force sub message: {e}")
 
     return wrapper
 

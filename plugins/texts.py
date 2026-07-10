@@ -40,7 +40,19 @@ async def start_txt(client: Client, query: CallbackQuery):
             await client.mongodb.update_message_setting('START', text)
         except Exception as db_err:
             client.LOGGER(__name__, client.name).warning(f"Failed to persist START text to database: {db_err}")
-        await texts(client, query)
+        # FIX (MESSAGE_NOT_MODIFIED): the settings panel refresh is only a
+        # cosmetic re-render (it just shows ✓ set / ✗ not set, not the
+        # actual text), so if the panel's content doesn't change Telegram
+        # raises MESSAGE_NOT_MODIFIED here. That exception used to be
+        # caught by the outer try/except, which swallowed it silently but
+        # also skipped the "text has been changed!" confirmation reply
+        # below (since it never got there). Wrapping just this refresh
+        # call means a failed panel refresh can no longer block the
+        # confirmation message from being sent.
+        try:
+            await texts(client, query)
+        except Exception as refresh_err:
+            client.LOGGER(__name__, client.name).warning(f"start_txt panel refresh error: {refresh_err}")
         return await ask_text.reply("__Start text has been changed!__")
     except Exception as e:
        client.LOGGER(__name__, client.name).warning(f"start_txt error: {e}")
@@ -62,7 +74,13 @@ async def force_txt(client: Client, query: CallbackQuery):
             await client.mongodb.update_message_setting('FSUB', text)
         except Exception as db_err:
             client.LOGGER(__name__, client.name).warning(f"Failed to persist FSUB text to database: {db_err}")
-        await texts(client, query)
+        # FIX (MESSAGE_NOT_MODIFIED): see start_txt above for the full
+        # explanation. Isolating this call stops a no-op panel refresh
+        # from ever blocking the confirmation reply.
+        try:
+            await texts(client, query)
+        except Exception as refresh_err:
+            client.LOGGER(__name__, client.name).warning(f"force_txt panel refresh error: {refresh_err}")
         return await ask_text.reply("__Force Sub text has been changed!__")
     except Exception as e:
        client.LOGGER(__name__, client.name).warning(f"force_txt error: {e}")
@@ -84,7 +102,13 @@ async def about_txt(client: Client, query: CallbackQuery):
             await client.mongodb.update_message_setting('ABOUT', text)
         except Exception as db_err:
             client.LOGGER(__name__, client.name).warning(f"Failed to persist ABOUT text to database: {db_err}")
-        await texts(client, query)
+        # FIX (MESSAGE_NOT_MODIFIED): see start_txt above for the full
+        # explanation. Isolating this call stops a no-op panel refresh
+        # from ever blocking the confirmation reply.
+        try:
+            await texts(client, query)
+        except Exception as refresh_err:
+            client.LOGGER(__name__, client.name).warning(f"about_txt panel refresh error: {refresh_err}")
         return await ask_text.reply("__About text has been changed!__")
     except Exception as e:
        client.LOGGER(__name__, client.name).warning(f"about_txt error: {e}")
@@ -108,7 +132,13 @@ async def reply_txt(client: Client, query: CallbackQuery):
             await client.mongodb.update_message_setting('REPLY', text)
         except Exception as db_err:
             client.LOGGER(__name__, client.name).warning(f"Failed to persist REPLY text to database: {db_err}")
-        await texts(client, query)
+        # FIX (MESSAGE_NOT_MODIFIED): see start_txt above for the full
+        # explanation. Isolating this call stops a no-op panel refresh
+        # from ever blocking the confirmation reply.
+        try:
+            await texts(client, query)
+        except Exception as refresh_err:
+            client.LOGGER(__name__, client.name).warning(f"reply_txt panel refresh error: {refresh_err}")
         return await ask_text.reply("__Reply text has been changed!__")
     except Exception as e:
        client.LOGGER(__name__, client.name).warning(f"reply_txt error: {e}")

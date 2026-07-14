@@ -81,6 +81,13 @@ async def main():
 async def runner():
     logger.info("🔥 Starting Bot and WebApp Server...")
 
+    # 🟢 ADDED BY GEMINI: Starts the Flask Web Server on Port 7860 to keep HF Space Alive 24/7
+    try:
+        logger.info("Starting 24/7 Keep-Alive Web Server...")
+        keep_alive()
+    except Exception as e:
+        logger.error(f"⚠️ Error starting Keep-Alive Server: {e}")
+
     # web_app ko background task bana do
     web_task = asyncio.create_task(web_app())
 

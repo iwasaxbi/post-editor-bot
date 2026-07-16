@@ -374,13 +374,20 @@ async def handle_fsub_check(client: Client, query):
             await query.message.delete()
         except Exception:
             pass
-        if payload and payload != "check":
-            try:
+        # FIX (verified msg -> auto home): pehle jab payload empty/"check"
+        # hota tha to "VERIFIED - YOU'RE GOOD TO GO" wala plain text bhej
+        # diya jata tha, jisse user ko phir se manually /start bhejna
+        # padta tha. Ab dono cases mein seedha /start trigger kar dete hain
+        # (with payload if any), jisse bot khud start_command run karke
+        # user ke samne home page (ya file) khol deta hai — extra step
+        # hata diya, koi "verified" msg nahi.
+        try:
+            if payload and payload != "check":
                 await client.send_message(user_id, f"/start {payload}")
-            except Exception:
-                pass
-        else:
-            await client.send_message(user_id, "✦ ᴠᴇʀɪꜰɪᴇᴅ — ʏᴏᴜ'ʀᴇ ɢᴏᴏᴅ ᴛᴏ ɢᴏ")
+            else:
+                await client.send_message(user_id, "/start")
+        except Exception as e:
+            client.LOGGER(__name__, client.name).warning(f"Error auto-starting after fsub check: {e}")
     else:
       await query.answer(
             "✦ ᴏᴏᴘs, ɴᴏᴛ ʏᴇᴛ ~ ᴊᴏɪɴ ᴀʟʟ ᴄʜᴀɴɴᴇʟs ꜰɪʀsᴛ ✧",

@@ -31,14 +31,7 @@ class Bot(Client):
         self.fsub = fsub
         self.owner = OWNER_ID
         self.fsub_dict = {}
-        # NOTE: this is just the initial/default value from config.py.
-        # The real, persisted value is loaded from MongoDB further down
-        # in start() (see "Load admins from database" block) and will
-        # override this if the DB already has saved admins.
         self.admins = admins + [OWNER_ID] if OWNER_ID not in admins else admins
-        # NOTE: same as above — this is the config.py default. It gets
-        # overridden below by load_and_sync_messages() if the DB has
-        # custom values saved (e.g. a custom START_PHOTO set at runtime).
         self.messages = messages
         self.auto_del = auto_del
         self.protect = protect
@@ -47,8 +40,8 @@ class Bot(Client):
         self.reply_text = messages.get('REPLY', 'Do not send any useless message in the bot.')
         self.mongodb = MongoDB(db_uri, db_name)
         self.req_channels = []
-        self.db_channels = {}  # Initialize DB channels dictionary
-        self.primary_db_channel = db  # Set initial primary DB channel
+        self.db_channels = {}
+        self.primary_db_channel = db
     
     async def start(self):
         import os
@@ -57,36 +50,26 @@ class Bot(Client):
         usr_bot_me = await self.get_me()
         self.uptime = datetime.now()
 
-        # FIX: Load persisted admins from MongoDB so that admins added
-        # via /addadmin survive a bot restart. If the DB has no admins
-        # saved yet (first run), we seed it with the config.py defaults
-        # so future restarts have something to load.
         try:
             db_admins = await self.mongodb.get_admins_list()
             if db_admins:
-                # Merge with owner to make sure owner is always an admin,
-                # without losing any admins stored in the database.
                 merged = list(set(db_admins + [self.owner]))
                 self.admins = merged
                 self.LOGGER(__name__, self.name).info(f"Loaded {len(self.admins)} admin(s) from database.")
             else:
-                # First run / DB empty — seed DB with current (config.py) admins
                 await self.mongodb.set_admins_list(self.admins)
                 self.LOGGER(__name__, self.name).info("No admins found in database — seeded with config.py defaults.")
         except Exception as e:
             self.LOGGER(__name__, self.name).warning(f"Error loading admins from database: {e}")
 
-        # FIX: Load persisted messages (including START_PHOTO, FSUB_PHOTO,
-        # etc.) from MongoDB so any runtime changes survive a restart.
-        # If the DB is empty, this also seeds it with config.py defaults.
+        # FIX: return value ab self.messages ko assign ho rahi hai — pehle
+        # yeh ignore ho rahi thi isliye DB mein saved FSUB text/photo
+        # restart ke baad load hi nahi hote the.
         try:
-            await self.mongodb.load_and_sync_messages(self.messages)
+            self.messages = await self.mongodb.load_and_sync_messages(self.messages)
         except Exception as e:
             self.LOGGER(__name__, self.name).warning(f"Error syncing messages from database: {e}")
 
-        # FIX: Load persisted protect/auto_del settings from database so
-        # toggling them via the settings panel survives a bot restart.
-        # If the DB has nothing saved yet, falls back to config.py defaults.
         try:
             self.protect = await self.mongodb.get_bot_setting("protect", default=self.protect)
             self.auto_del = await self.mongodb.get_bot_setting("auto_del", default=self.auto_del)
@@ -94,7 +77,6 @@ class Bot(Client):
         except Exception as e:
             self.LOGGER(__name__, self.name).warning(f"Error loading protect/auto_del from database: {e}")
 
-        # Load fsub channels from static config first
         if len(self.fsub) > 0:
             for channel in self.fsub:
                 try:
@@ -118,32 +100,27 @@ class Bot(Client):
                     self.LOGGER(__name__, self.name).warning("\nBot Stopped.")
                     sys.exit()
                     
-        # Load dynamically added fsub channels from database
         try:
             db_fsub_channels = await self.mongodb.get_fsub_channels()
             for channel_id_str, channel_data in db_fsub_channels.items():
                 channel_id = int(channel_id_str)
-                # Skip if already loaded from static config
                 if channel_id in self.fsub_dict:
                     continue
                 try:
                     chat = await self.get_chat(channel_id)
                     name = chat.title
-                    # Update name in case it changed
                     channel_data[0] = name
                     self.fsub_dict[channel_id] = channel_data
-                    if channel_data[2]:  # if request is True
+                    if channel_data[2]:
                         self.req_channels.append(channel_id)
                 except Exception as e:
                     self.LOGGER(__name__, self.name).warning(f"Could not load dynamic fsub channel {channel_id}: {e}")
-                    # Remove invalid channel from database
                     await self.mongodb.remove_fsub_channel(channel_id)
         except Exception as e:
             self.LOGGER(__name__, self.name).warning(f"Error loading dynamic fsub channels: {e}")
             
         await self.mongodb.set_channels(self.req_channels)
         
-        # Load DB channels from database
         try:
             db_channels_data = await self.mongodb.get_db_channels()
             self.db_channels = {}
@@ -152,25 +129,20 @@ class Bot(Client):
             for channel_id_str, channel_data in db_channels_data.items():
                 channel_id = int(channel_id_str)
                 try:
-                    # Verify channel still exists and is accessible
                     chat = await self.get_chat(channel_id)
-                    # Update name in case it changed
                     channel_data['name'] = chat.title
                     self.db_channels[channel_id_str] = channel_data
                     
-                    # Set primary channel if marked as primary
                     if channel_data.get('is_primary', False):
                         self.primary_db_channel = channel_id
-                        self.db = channel_id  # Update current db reference
+                        self.db = channel_id
                         
                 except Exception as e:
                     self.LOGGER(__name__, self.name).warning(f"Could not load DB channel {channel_id}: {e}")
-                    # Remove invalid channel from database
                     await self.mongodb.remove_db_channel(channel_id)
         except Exception as e:
             self.LOGGER(__name__, self.name).warning(f"Error loading DB channels: {e}")
         
-        # Load shortner settings from database
         try:
             shortner_settings = await self.mongodb.get_shortner_settings()
             self.short_url = shortner_settings.get('short_url', SHORT_URL)
@@ -179,7 +151,6 @@ class Bot(Client):
             self.shortner_enabled = shortner_settings.get('enabled', True)
         except Exception as e:
             self.LOGGER(__name__, self.name).warning(f"Error loading shortner settings: {e}")
-            # Set defaults from config if loading fails
             self.short_url = SHORT_URL
             self.short_api = SHORT_API
             self.tutorial_link = SHORT_TUT
@@ -191,7 +162,6 @@ class Bot(Client):
             test = await self.send_message(chat_id = db_channel.id, text = "Testing Message by @ProYato")
             await test.delete()
             
-            # Log DB channels info
             self.LOGGER(__name__, self.name).info(f"Primary DB Channel: {self.primary_db_channel}")
             self.LOGGER(__name__, self.name).info(f"Total DB Channels: {len(self.db_channels)}")
         except Exception as e:
@@ -201,7 +171,6 @@ class Bot(Client):
             sys.exit()
         self.LOGGER(__name__, self.name).info("Bot Started!!")
         
-        # Send restart msge to owner
         try:
             restart_message = "<b>›› ʜᴇʏ sᴇɴᴘᴀɪ!!\n ɪ'ᴍ ᴀʟɪᴠᴇ ɴᴏᴡ 🍃...</b>"
             await self.send_message(chat_id=self.owner, text=restart_message)

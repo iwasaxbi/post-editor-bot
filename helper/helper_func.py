@@ -374,18 +374,34 @@ async def handle_fsub_check(client: Client, query):
             await query.message.delete()
         except Exception:
             pass
-        # FIX (verified msg -> auto home): pehle jab payload empty/"check"
-        # hota tha to "VERIFIED - YOU'RE GOOD TO GO" wala plain text bhej
-        # diya jata tha, jisse user ko phir se manually /start bhejna
-        # padta tha. Ab dono cases mein seedha /start trigger kar dete hain
-        # (with payload if any), jisse bot khud start_command run karke
-        # user ke samne home page (ya file) khol deta hai — extra step
-        # hata diya, koi "verified" msg nahi.
+        # FIX (verified msg -> auto home, ab bina "/start" text dikhaye):
+        # pehle "VERIFIED - YOU'RE GOOD TO GO" wala plain text bhej diya
+        # jata tha, phir hamne ise "/start" auto-bhejne se badla tha jisse
+        # home page seedha khul jaye - lekin us "/start" text ka khud bot
+        # ki taraf se ek message ban ke chat mein dikhna thoda ajeeb lagta
+        # hai (jaise bot ne khud command type kiya ho).
+        #
+        # Ab: hum wahi "/start" trigger message bhejte hain (kyunki yehi
+        # sabse reliable tareeka hai start_command ka poora decorator +
+        # logic chain [@force_sub, DB updates, referral, batch-link
+        # handling, sab] properly re-run karwane ka — ek fake Message
+        # object banake seedha start_command() call karna risky hai, bahut
+        # saare message.* attributes chahiye), lekin turant use silently
+        # delete kar dete hain (try/except ke andar) jaise hi bheja jata
+        # hai. Isse user ko sirf home page dikhta hai - beech mein "/start"
+        # text ka flash bhi nahi dikhega (delete itna fast hota hai ki
+        # practically instant lagta hai).
         try:
             if payload and payload != "check":
-                await client.send_message(user_id, f"/start {payload}")
+                trigger_msg = await client.send_message(user_id, f"/start {payload}")
             else:
-                await client.send_message(user_id, "/start")
+                trigger_msg = await client.send_message(user_id, "/start")
+            # Turant delete karo taaki "/start" text chat mein visible na rahe -
+            # start_command() ab tak trigger ho chuka hoga is delete se pehle hi.
+            try:
+                await trigger_msg.delete()
+            except Exception:
+                pass
         except Exception as e:
             client.LOGGER(__name__, client.name).warning(f"Error auto-starting after fsub check: {e}")
     else:

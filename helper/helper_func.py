@@ -300,6 +300,13 @@ def force_sub(func):
             "≡ ʏᴏᴜʀ ꜰɪʟᴇ ɪs ᴏɴᴇ sᴛᴇᴘ ᴀᴡᴀʏ, ᴘʀᴏᴍɪsᴇ"
         )
         channels_message = client.messages.get('FSUB') or default_channels_message
+        # FIX ({first} placeholder not replaced): admin can type {first} in
+        # the FSUB text (as seen in the screenshot: "HEY!!, {first} ~YOU
+        # NEED TO JOIN...") expecting it to be swapped for the user's name,
+        # same as the start text does. It was previously sent as a literal
+        # string. Replace it here with the user's actual first name right
+        # before sending, so it works no matter what text the admin sets.
+        channels_message = channels_message.replace("{first}", message.from_user.first_name or "there")
 
         channel_count = 0
         for channel_id, (channel_name, channel_link, request, timer) in client.fsub_dict.items():

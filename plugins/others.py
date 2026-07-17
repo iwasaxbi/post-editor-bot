@@ -262,17 +262,26 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
 async def home(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
 
-    # ✅ FIX: Naya minimal layout — start.py ke saath consistent
+    # ✅ FIX v2: start.py ke NAYE layout se exact match kiya —
+    # settings+preview ek hi row mein paired, ✦ symbol prefix har button
+    # pe, aur CLOSE button hataya gaya (start.py mein bhi nahi hai).
     buttons = []
     if user_id in client.admins:
-        buttons.append([InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings")])
-        buttons.append([InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")])
-    buttons.append([InlineKeyboardButton("ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1")])
-    buttons.append([InlineKeyboardButton("ʀᴇꜰᴇʀ & ᴇᴀʀɴ", callback_data="refer_menu")])
-    buttons.append([InlineKeyboardButton("ᴘʀᴏꜰɪʟᴇ", callback_data="my_profile"), InlineKeyboardButton("ᴘʀᴇᴍɪᴜᴍ", callback_data="ph_plans")])
-    buttons.append([InlineKeyboardButton("ᴀʙᴏᴜᴛ", callback_data="about")])
-    buttons.append([InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="close")])
-    
+        buttons.append([
+            InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings"),
+            InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
+        ])
+    buttons.append([
+        InlineKeyboardButton("✦ ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1"),
+        InlineKeyboardButton("✦ ʀᴇꜰᴇʀ & ᴇᴀʀɴ", callback_data="refer_menu")
+    ])
+    buttons.append([
+        InlineKeyboardButton("✦ ᴘʀᴏꜰɪʟᴇ", callback_data="my_profile"),
+        InlineKeyboardButton("✦ ᴘʀᴇᴍɪᴜᴍ", callback_data="ph_plans")
+    ])
+    buttons.append([InlineKeyboardButton("✦ ᴀʙᴏᴜᴛ", callback_data="about")])
+    # CLOSE button jaanbujh kar nahi rakha — start.py se consistent
+
     start_text = client.messages.get('START', 'No Start Message').format(
         first=query.from_user.first_name,
         last=query.from_user.last_name,
@@ -605,16 +614,6 @@ async def cleanup_users_command(client: Client, message: Message):
 
 #===============================================================#
 
-@Client.on_message(filters.command('cleanupusers') & filters.private)
-async def cleanup_users_command(client: Client, message: Message):
-    if message.from_user.id not in client.admins:
-        return await message.reply(client.reply_text)
-
-    removed = await client.mongodb.cleanup_corrupt_users()
-    await message.reply(f"**✓ ᴄʟᴇᴀɴᴜᴘ ᴅᴏɴᴇ!**\n\n›› ʀᴇᴍᴏᴠᴇᴅ `{removed}` ᴄᴏʀʀᴜᴘᴛ ᴇɴᴛʀɪᴇs")  
-
-#===============================================================#
-
 @Client.on_message(filters.command('resetstate') & filters.private)
 async def reset_edit_state(client: Client, message: Message):
     if message.from_user.id not in client.admins:
@@ -622,4 +621,4 @@ async def reset_edit_state(client: Client, message: Message):
 
     from plugins.post_manager import _edit_states
     _edit_states.pop(message.from_user.id, None)
-    await message.reply("**✓ sᴛᴀᴛᴇ ʀᴇsᴇᴛ!** ᴀʙ ʟɪɴᴋ ɢᴇɴᴇʀᴀᴛᴏʀ ᴋᴀᴍ ᴋᴀʀᴇɢᴀ.")    
+    await message.reply("**✓ sᴛᴀᴛᴇ ʀᴇsᴇᴛ!** ᴀʙ ʟɪɴᴋ ɢᴇɴᴇʀᴀᴛᴏʀ ᴋᴀᴍ ᴋᴀʀᴇɢᴀ.")

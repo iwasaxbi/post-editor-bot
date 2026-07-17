@@ -202,10 +202,35 @@ async def start_command(client: Client, message: Message):
 
     else:
         buttons = []
+        # NAYA LAYOUT: pehle har button apni alag row leta tha (messy, lambi
+        # list jaisa dikhta tha). Ab hum buttons ko 2-2 ki symmetric rows
+        # mein group karte hain — clean grid jaisa dikhta hai. Font/text
+        # bilkul same hai (✦ ꜰᴇᴀᴛᴜʀᴇs, etc), koi small-caps style change
+        # nahi kiya. CLOSE button hata diya hai - user ko bot pe hi rakhna
+        # hai, use bahar nikalne ka button dena hi nahi tha.
+        admin_buttons = []
         if user_id in client.admins:
-            buttons.append([InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings")])
-            buttons.append([InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")])
-        buttons.append([InlineKeyboardButton("ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1")]); buttons.append([InlineKeyboardButton("ʀᴇꜰᴇʀ & ᴇᴀʀɴ", callback_data="refer_menu")]); buttons.append([InlineKeyboardButton("ᴘʀᴏꜰɪʟᴇ", callback_data="my_profile"), InlineKeyboardButton("ᴘʀᴇᴍɪᴜᴍ", callback_data="ph_plans")]); buttons.append([InlineKeyboardButton("ᴀʙᴏᴜᴛ", callback_data="about")]); buttons.append([InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="close")])
+            # Admin ke dono buttons ek row mein saath - pehle alag-alag
+            # rows mein the.
+            admin_buttons.append([
+                InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings"),
+                InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
+            ])
+        buttons.extend(admin_buttons)
+
+        # Main user buttons - 2-2 ki rows mein paired
+        buttons.append([
+            InlineKeyboardButton("ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1"),
+            InlineKeyboardButton("ʀᴇꜰᴇʀ & ᴇᴀʀɴ", callback_data="refer_menu")
+        ])
+        buttons.append([
+            InlineKeyboardButton("ᴘʀᴏꜰɪʟᴇ", callback_data="my_profile"),
+            InlineKeyboardButton("ᴘʀᴇᴍɪᴜᴍ", callback_data="ph_plans")
+        ])
+        # ABOUT akela reh jaata hai (odd count) - full width single row mein
+        buttons.append([InlineKeyboardButton("ᴀʙᴏᴜᴛ", callback_data="about")])
+        # CLOSE button jaanbujh kar hataya gaya hai - user ko engaged
+        # rakhna hai bot pe, use exit karne ka shortcut nahi dena.
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
         start_text = await client.mongodb.get_message_setting("START", default="Welcome, {mention}")
         try: start_caption = start_text.format(first=message.from_user.first_name, last=message.from_user.last_name, username=None if not message.from_user.username else '@' + message.from_user.username, mention=message.from_user.mention, id=message.from_user.id)

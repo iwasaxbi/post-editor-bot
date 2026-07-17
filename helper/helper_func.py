@@ -396,6 +396,24 @@ async def handle_fsub_check(client: Client, query):
             else:
                 trigger_msg = await client.send_message(user_id, "/start")
 
+            # ROOT CAUSE FIX: client.send_message() bot ki taraf se message
+            # bhejta hai, isliye trigger_msg.from_user = BOT hota hai, us
+            # asli USER ka nahi jisne "I've joined" click kiya tha!
+            # start_command() ke andar bahut jagah message.from_user.id,
+            # .username, .first_name use hota hai (aur force_sub decorator
+            # mein bhi) - bot ka from_user use hone se ya to galat user pe
+            # kaam ho raha tha ya kisi field ke missing/None hone se crash
+            # ho raha tha ('NoneType' object has no attribute 'id').
+            #
+            # Fix: query.from_user (jo asli user hai jisne button dabaya)
+            # ko trigger_msg.from_user pe copy kar do, taaki start_command
+            # ko bilkul waisa hi message mile jaisा real /start command se
+            # milta - sahi user_id, sahi username, sahi first_name, sab.
+            try:
+                trigger_msg.from_user = query.from_user
+            except Exception as e:
+                client.LOGGER(__name__, client.name).warning(f"Could not overwrite from_user on trigger_msg: {e}")
+
             try:
                 from plugins.start import start_command
                 # start_command @force_sub se wrapped hai - user ab subscribed

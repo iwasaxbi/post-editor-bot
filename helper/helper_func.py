@@ -374,30 +374,40 @@ async def handle_fsub_check(client: Client, query):
             await query.message.delete()
         except Exception:
             pass
-        # FIX (verified msg -> auto home, ab bina "/start" text dikhaye):
-        # pehle "VERIFIED - YOU'RE GOOD TO GO" wala plain text bhej diya
-        # jata tha, phir hamne ise "/start" auto-bhejne se badla tha jisse
-        # home page seedha khul jaye - lekin us "/start" text ka khud bot
-        # ki taraf se ek message ban ke chat mein dikhna thoda ajeeb lagta
-        # hai (jaise bot ne khud command type kiya ho).
+        # FIX v2 (permanent - pehla attempt fail ho gaya tha):
+        # Pehle humne "/start" bhejke turant .delete() kiya tha, lekin wo
+        # RACE CONDITION tha - hum message delete kar rahe the isse pehle
+        # ki Telegram ka naya-message update Pyrogram ke dispatcher tak
+        # pahunch ke start_command() ko trigger kare. Result: message
+        # delete ho gaya lekin home page kabhi bana hi nahi.
         #
-        # Ab: hum wahi "/start" trigger message bhejte hain (kyunki yehi
-        # sabse reliable tareeka hai start_command ka poora decorator +
-        # logic chain [@force_sub, DB updates, referral, batch-link
-        # handling, sab] properly re-run karwane ka — ek fake Message
-        # object banake seedha start_command() call karna risky hai, bahut
-        # saare message.* attributes chahiye), lekin turant use silently
-        # delete kar dete hain (try/except ke andar) jaise hi bheja jata
-        # hai. Isse user ko sirf home page dikhta hai - beech mein "/start"
-        # text ka flash bhi nahi dikhega (delete itna fast hota hai ki
-        # practically instant lagta hai).
+        # Ab hum start_command() ko DIRECTLY yahin se call karte hain aur
+        # `await` karte hain - matlab Telegram ke dispatcher ka wait hi
+        # nahi karna, hum khud seedha function chala rahe hain aur uske
+        # poora hone (home page bhej dene) tak rukte hain. Uske BAAD hi
+        # trigger message delete karte hain - ab koi race nahi bachta.
+        #
+        # start_command import yahan (function ke andar) kiya hai taaki
+        # circular import na ho (plugins/start.py already
+        # helper/helper_func.py se import karta hai upar).
         try:
             if payload and payload != "check":
                 trigger_msg = await client.send_message(user_id, f"/start {payload}")
             else:
                 trigger_msg = await client.send_message(user_id, "/start")
-            # Turant delete karo taaki "/start" text chat mein visible na rahe -
-            # start_command() ab tak trigger ho chuka hoga is delete se pehle hi.
+
+            try:
+                from plugins.start import start_command
+                # start_command @force_sub se wrapped hai - user ab subscribed
+                # hai (upar hi check ho chuka hai), toh force_sub turant
+                # asli function tak pahunch jayega, koi extra fsub msg nahi aayega.
+                await start_command(client, trigger_msg)
+            except Exception as e:
+                client.LOGGER(__name__, client.name).warning(f"Error directly calling start_command after fsub check: {e}")
+
+            # Ab jaake delete karo - start_command poora chal chuka hai
+            # (home page bhej diya gaya hai), isliye ab "/start" text
+            # delete karna safe hai, koi race nahi.
             try:
                 await trigger_msg.delete()
             except Exception:

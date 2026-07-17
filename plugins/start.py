@@ -218,17 +218,19 @@ async def start_command(client: Client, message: Message):
             ])
         buttons.extend(admin_buttons)
 
-        # Main user buttons - 2-2 ki rows mein paired
+        # Main user buttons - 2-2 ki rows mein paired, ✦ symbol prefix
+        # baaki bot ki styling ke consistent (FSUB, refer msg, etc mein
+        # already ✦ use ho raha hai)
         buttons.append([
-            InlineKeyboardButton("ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1"),
-            InlineKeyboardButton("ʀᴇꜰᴇʀ & ᴇᴀʀɴ", callback_data="refer_menu")
+            InlineKeyboardButton("✦ ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1"),
+            InlineKeyboardButton("✦ ʀᴇꜰᴇʀ & ᴇᴀʀɴ", callback_data="refer_menu")
         ])
         buttons.append([
-            InlineKeyboardButton("ᴘʀᴏꜰɪʟᴇ", callback_data="my_profile"),
-            InlineKeyboardButton("ᴘʀᴇᴍɪᴜᴍ", callback_data="ph_plans")
+            InlineKeyboardButton("✦ ᴘʀᴏꜰɪʟᴇ", callback_data="my_profile"),
+            InlineKeyboardButton("✦ ᴘʀᴇᴍɪᴜᴍ", callback_data="ph_plans")
         ])
         # ABOUT akela reh jaata hai (odd count) - full width single row mein
-        buttons.append([InlineKeyboardButton("ᴀʙᴏᴜᴛ", callback_data="about")])
+        buttons.append([InlineKeyboardButton("✦ ᴀʙᴏᴜᴛ", callback_data="about")])
         # CLOSE button jaanbujh kar hataya gaya hai - user ko engaged
         # rakhna hai bot pe, use exit karne ka shortcut nahi dena.
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")

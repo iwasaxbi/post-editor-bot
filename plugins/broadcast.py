@@ -30,6 +30,7 @@ async def send_text(client, message):
             unsuccessful = 0
             
             pls_wait = await message.reply("<blockquote><i>Broadcasting Message.. This will Take Some Time</i></blockquote>")
+            failed_ids = []
             for chat_id in query:
                 try:
                     await broadcast_msg.copy(chat_id)
@@ -43,6 +44,7 @@ async def send_text(client, message):
                     except Exception as e2:
                         print(f"Failed to send message to {chat_id} after FloodWait retry: {e2}")
                         unsuccessful += 1
+                        failed_ids.append(chat_id)
                 except UserIsBlocked:
                     await client.mongodb.del_user(chat_id)
                     blocked += 1
@@ -55,6 +57,7 @@ async def send_text(client, message):
                 except Exception as e:
                     print(f"Failed to send message to {chat_id}: {e}")
                     unsuccessful += 1
+                    failed_ids.append(chat_id)
                 total += 1
                 # Proactive throttle: Telegram ki per-chat/global limit se pehle hi thoda ruk jao,
                 # taaki FloodWait trigger hi na ho (reactive catch sirf safety net rahe)
@@ -68,13 +71,22 @@ async def send_text(client, message):
                         )
                     except Exception:
                         pass
-            
+
+            # Failed users ki list save karo taaki /retrybroadcast se dubara bheja ja sake
+            await client.mongodb.save_failed_broadcast(
+                failed_ids, message.reply_to_message.chat.id, message.reply_to_message.id
+            )
+
+            retry_note = (
+                f"\n\n<i>Use /retrybroadcast to resend to the {len(failed_ids)} failed users.</i>"
+                if failed_ids else ""
+            )
             status = f"""<blockquote><b><u>Broadcast Completed</u></b></blockquote>
     <blockquote expandable><b>Total Users :</b> <code>{total}</code>
     <b>Successful :</b> <code>{successful}</code>
     <b>Blocked Users :</b> <code>{blocked}</code>
     <b>Deleted Accounts :</b> <code>{deleted}</code>
-    <b>Unsuccessful :</b> <code>{unsuccessful}</code><blockquote>"""
+    <b>Unsuccessful :</b> <code>{unsuccessful}</code><blockquote>{retry_note}"""
             
             return await pls_wait.edit(status)
     
@@ -101,6 +113,7 @@ async def pin_bdcst_text(client, message):
     
             pls_wait = await message.reply("<blockquote><i>Broadcasting Message.. This will Take Some Time</i></blockquote>")
             
+            failed_ids = []
             for chat_id in query:
                 try:
                     # Send the message and capture the result
@@ -119,6 +132,7 @@ async def pin_bdcst_text(client, message):
                     except Exception as e2:
                         print(f"Failed to send/pin message to {chat_id} after FloodWait retry: {e2}")
                         unsuccessful += 1
+                        failed_ids.append(chat_id)
                 except UserIsBlocked:
                     await client.mongodb.del_user(chat_id)
                     blocked += 1
@@ -131,6 +145,7 @@ async def pin_bdcst_text(client, message):
                 except Exception as e:
                     print(f"Failed to send message to {chat_id}: {e}")
                     unsuccessful += 1
+                    failed_ids.append(chat_id)
                 total += 1
                 # Proactive throttle taaki FloodWait trigger hi na ho
                 await asyncio.sleep(0.07)
@@ -142,13 +157,21 @@ async def pin_bdcst_text(client, message):
                         )
                     except Exception:
                         pass
-    
+
+            await client.mongodb.save_failed_broadcast(
+                failed_ids, message.reply_to_message.chat.id, message.reply_to_message.id
+            )
+
+            retry_note = (
+                f"\n\n<i>Use /retrybroadcast to resend to the {len(failed_ids)} failed users.</i>"
+                if failed_ids else ""
+            )
             status = f"""<blockquote><b><u>Broadcast Completed</u></b></blockquote>
     <b>Total Users :</b> <code>{total}</code>
     <b>Successful :</b> <code>{successful}</code>
     <b>Blocked Users :</b> <code>{blocked}</code>
     <b>Deleted Accounts :</b> <code>{deleted}</code>
-    <b>Unsuccessful :</b> <code>{unsuccessful}</code>"""
+    <b>Unsuccessful :</b> <code>{unsuccessful}</code>{retry_note}"""
     
             return await pls_wait.edit(status)
     
@@ -156,3 +179,88 @@ async def pin_bdcst_text(client, message):
             msg = await message.reply("Use This Command As A Reply To Any Telegram Message Without Any Spaces.")
             await asyncio.sleep(8)
             await msg.delete()
+
+#===============================================================#
+
+@Client.on_message(filters.private & filters.command('retrybroadcast'))
+async def retry_broadcast(client, message):
+    """
+    Pichle broadcast me jo users ko message nahi pahuncha (generic errors ki wajah se,
+    blocked/deleted users ke alawa), unhi ko dubara bhejta hai. Blocked/deleted users
+    already DB se hat chuke hote hain, isliye wo yahan dubara try nahi honge.
+    """
+    admin_ids = client.admins
+    user_id = message.from_user.id
+    if user_id not in admin_ids:
+        return
+
+    failed_data = await client.mongodb.get_failed_broadcast()
+    if not failed_data or not failed_data.get("user_ids"):
+        return await message.reply("<blockquote><i>No failed users to retry. Run /broadcast first.</i></blockquote>")
+
+    user_ids = failed_data["user_ids"]
+    source_chat_id = failed_data["source_chat_id"]
+    source_msg_id = failed_data["source_msg_id"]
+
+    try:
+        broadcast_msg = await client.get_messages(source_chat_id, source_msg_id)
+    except Exception as e:
+        return await message.reply(f"<blockquote><i>Couldn't fetch the original broadcast message: {e}</i></blockquote>")
+
+    total = 0
+    successful = 0
+    blocked = 0
+    deleted = 0
+    unsuccessful = 0
+    still_failed_ids = []
+
+    pls_wait = await message.reply(f"<blockquote><i>Retrying broadcast to {len(user_ids)} failed users..</i></blockquote>")
+
+    for chat_id in user_ids:
+        try:
+            await broadcast_msg.copy(chat_id)
+            successful += 1
+        except FloodWait as e:
+            await asyncio.sleep(e.x)
+            try:
+                await broadcast_msg.copy(chat_id)
+                successful += 1
+            except Exception as e2:
+                print(f"Retry failed for {chat_id} after FloodWait: {e2}")
+                unsuccessful += 1
+                still_failed_ids.append(chat_id)
+        except UserIsBlocked:
+            await client.mongodb.del_user(chat_id)
+            blocked += 1
+        except InputUserDeactivated:
+            await client.mongodb.del_user(chat_id)
+            deleted += 1
+        except (Forbidden, PeerIdInvalid, ChatAdminRequired):
+            await client.mongodb.del_user(chat_id)
+            unsuccessful += 1
+        except Exception as e:
+            print(f"Retry failed for {chat_id}: {e}")
+            unsuccessful += 1
+            still_failed_ids.append(chat_id)
+        total += 1
+        await asyncio.sleep(0.07)
+
+        if total % 20 == 0:
+            try:
+                await pls_wait.edit(
+                    f"<blockquote><i>Retrying... {total}/{len(user_ids)} processed, {successful} sent</i></blockquote>"
+                )
+            except Exception:
+                pass
+
+    # List update karo — jo abhi bhi fail hue sirf wahi reh jayen
+    await client.mongodb.save_failed_broadcast(still_failed_ids, source_chat_id, source_msg_id)
+
+    status = f"""<blockquote><b><u>Retry Broadcast Completed</u></b></blockquote>
+<blockquote expandable><b>Retried :</b> <code>{total}</code>
+<b>Successful :</b> <code>{successful}</code>
+<b>Blocked Users :</b> <code>{blocked}</code>
+<b>Deleted Accounts :</b> <code>{deleted}</code>
+<b>Still Unsuccessful :</b> <code>{unsuccessful}</code></blockquote>"""
+
+    return await pls_wait.edit(status)

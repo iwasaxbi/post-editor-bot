@@ -221,6 +221,17 @@ async def handle_direct_forward(client: Client, message: Message):
         log.info(f"[post_manager] IGNORED — user_id={message.from_user.id} is NOT in admins list")
         return
 
+    # FIX: command check ab sabse pehle hota hai — pehle ye check link-parsing ke
+    # BAAD tha, isliye agar koi command (jaise /pbroadcast) ke text me t.me/ link
+    # bhi tha (jaise ek broadcast button ka URL), toh chat_id/msg_id mil jaate the
+    # aur "is a command, ignore" wala check silently skip ho jaata tha — is wajah
+    # se /pbroadcast jaisa command yahin "consume" ho jaata tha aur broadcast
+    # plugin tak pahuchta hi nahi tha. Ab / se shuru hone wala koi bhi message,
+    # chahe usme link ho ya na ho, hamesha yahin turant ignore ho jayega.
+    if message.text and message.text.startswith("/"):
+        log.info("[post_manager] Message is a command, ignoring (not a forward/link).")
+        return
+
     chat_id, msg_id = None, None
 
     # CRITICAL FIX: message.forward_from_chat.type Pyrogram ke naye version mein

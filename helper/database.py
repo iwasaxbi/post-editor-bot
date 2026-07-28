@@ -616,7 +616,7 @@ class MongoDB:
         return False    
 
     async def get_free_wait_seconds(self) -> int:
-        return await self.get_bot_setting("free_wait_seconds", default=10)
+        return await self.get_bot_setting("free_wait_seconds", default=0)
 
     async def set_free_wait_seconds(self, seconds: int):
         await self.update_bot_setting("free_wait_seconds", seconds) 

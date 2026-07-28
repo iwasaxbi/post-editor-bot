@@ -68,9 +68,55 @@ def _build_panel_markup(msg_id: str) -> InlineKeyboardMarkup:
         [InlineKeyboardButton("✍️ ᴇᴅɪᴛ ᴄᴀᴘᴛɪᴏɴ", callback_data=f"inst_caption_{msg_id}"),
          InlineKeyboardButton("🔗 ᴇᴅɪᴛ ᴜʀʟ ʙᴛɴs", callback_data=f"inst_button_{msg_id}")],
         [InlineKeyboardButton("🔄 ᴀᴘᴘʟʏ sᴀꜰᴇ sʏɴᴄ ɴᴏᴡ", callback_data=f"inst_sync_{msg_id}")],
+        [InlineKeyboardButton("🎯 ᴄʜᴀɴɢᴇ ᴛᴀʀɢᴇᴛ", callback_data=f"inst_target_{msg_id}")],
         [InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="inst_home"),
          InlineKeyboardButton("🏠 ʜᴏᴍᴇ", callback_data="inst_home")]
     ])
+
+# ═══════════════════════════════════════════════════════════
+# TARGET-CHANGE HELPER — "Change Target" ke liye reusable parser.
+# Ye handle_direct_forward wali t.me-link parsing logic (line ~135) jaisi
+# hi hai, bas yahan sirf ek text input se chat_id + msg_id nikalta hai
+# (t.me link YA raw channel ID + message id "channel_id msg_id" format me).
+# ═══════════════════════════════════════════════════════════
+def _parse_target_input(text: str):
+    """
+    Returns (chat_id, msg_id) tuple, or (None, None) if input invalid.
+    Accepts:
+      - t.me link: https://t.me/channelname/123 or https://t.me/c/1234567890/123
+      - raw form: "-1001234567890 123"  (channel_id space msg_id)
+    """
+    text = text.strip()
+
+    if "t.me/" in text:
+        parts = text.split("/")
+        if len(parts) >= 5:
+            try:
+                chat_id_part = parts[-2]
+                msg_id = int(parts[-1].split("?")[0])
+                if chat_id_part.isdigit():
+                    chat_id = int(f"-100{chat_id_part}")
+                    return chat_id, msg_id
+                # username-based t.me link (public channel) — can't resolve
+                # to a numeric chat_id without an extra API call, so reject
+                # cleanly instead of guessing.
+                return None, None
+            except Exception:
+                return None, None
+        return None, None
+
+    # raw "chat_id msg_id" format
+    tokens = text.split()
+    if len(tokens) == 2:
+        chat_id_str, msg_id_str = tokens
+        try:
+            chat_id = int(chat_id_str)
+            msg_id = int(msg_id_str)
+            return chat_id, msg_id
+        except ValueError:
+            return None, None
+
+    return None, None
 
 async def _safe_get_db(client: Client):
     """Safely extracts the active MongoDB instance dynamically"""
@@ -229,6 +275,42 @@ async def handle_direct_forward(client: Client, message: Message):
                     data["custom_buttons"] = valid_buttons
                     if bad_lines:
                         log.info(f"[post_manager] edit_button: some lines skipped (bad format): {bad_lines}")
+            elif action == "edit_target" and message.text:
+                # CHANGE TARGET: jab original post ka forward_from_chat
+                # asli/immediate channel nahi balki uska bhi original source
+                # dikhata hai (double-forwarded post case), yahan se admin
+                # manually sahi channel + message id de sakta hai.
+                new_chat_id, new_live_msg_id = _parse_target_input(message.text)
+
+                if new_chat_id is None or new_live_msg_id is None:
+                    log.info(f"[post_manager] edit_target: could not parse input: {message.text!r}")
+                    err_markup = InlineKeyboardMarkup([[InlineKeyboardButton(
+                        "‹ ʙᴀᴄᴋ ᴛᴏ ᴍᴇɴᴜ", callback_data=f"inst_cancel_{target_msg_id}"
+                    )]])
+                    try:
+                        await message.delete()
+                    except Exception:
+                        pass
+                    try:
+                        await client.edit_message_text(
+                            chat_id=message.chat.id,
+                            message_id=state["panel_msg_id"],
+                            text=(
+                                "<blockquote>❌ ɪɴᴠᴀʟɪᴅ ᴛᴀʀɢᴇᴛ ꜰᴏʀᴍᴀᴛ!</blockquote>\n\n"
+                                "sᴇɴᴅ ᴀ ᴛ.ᴍᴇ ʟɪɴᴋ (<code>https://t.me/c/1234567890/123</code>)\n"
+                                "ᴏʀ <code>channel_id message_id</code> (<code>-1001234567890 123</code>)\n\n"
+                                "ᴘᴜʙʟɪᴄ ᴜsᴇʀɴᴀᴍᴇ ʟɪɴᴋs (t.me/username/123) ᴀʀᴇɴ'ᴛ sᴜᴘᴘᴏʀᴛᴇᴅ — ᴜsᴇ ᴛʜᴇ ɴᴜᴍᴇʀɪᴄ ᴄʜᴀɴɴᴇʟ ɪᴅ ɪɴsᴛᴇᴀᴅ.\n\n"
+                                "ᴘᴜʀᴀɴᴀ ᴛᴀʀɢᴇᴛ (ᴀɢᴀʀ ᴛʜᴀ) ᴜɴᴛᴏᴜᴄʜᴇᴅ ʜᴇ. sᴇɴᴅ ᴀɢᴀɪɴ ᴄᴏʀʀᴇᴄᴛʟʏ."
+                            ),
+                            reply_markup=err_markup
+                        )
+                    except Exception as e:
+                        log.info(f"[post_manager] edit_target: failed to show format error: {e}")
+                    return
+                else:
+                    data["chat_id"] = new_chat_id
+                    data["live_msg_id"] = new_live_msg_id
+                    log.info(f"[post_manager] edit_target: target changed to chat_id={new_chat_id} msg_id={new_live_msg_id}")
 
             if db:
                 try:
@@ -385,7 +467,14 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
         "title": "<blockquote>⌨️ ᴘʟᴇᴀsᴇ sᴇɴᴅ ʏᴏᴜʀ ɴᴇᴡ ᴛɪᴛʟᴇ...</blockquote>",
         "caption": "<blockquote>⌨️ ᴘʟᴇᴀsᴇ sᴇɴᴅ ʏᴏᴜʀ ɴᴇᴡ ᴄᴀᴘᴛɪᴏɴ...</blockquote>",
         "banner": "<blockquote>🖼️ ᴘʟᴇᴀsᴇ sᴇɴᴅ ʏᴏᴜʀ ɴᴇᴡ ʙᴀɴɴᴇʀ ᴘʜᴏᴛᴏ ᴏʀ ᴜʀʟ...</blockquote>",
-        "button": "<blockquote>🔗 ᴘʟᴇᴀsᴇ sᴇɴᴅ ᴜʀʟ ʙᴜᴛᴛᴏɴs ɪɴ ꜰᴏʀᴍᴀᴛ:\n\n<code>Text 1 || Link 1\nText 2 || Link 2</code></blockquote>"
+        "button": "<blockquote>🔗 ᴘʟᴇᴀsᴇ sᴇɴᴅ ᴜʀʟ ʙᴜᴛᴛᴏɴs ɪɴ ꜰᴏʀᴍᴀᴛ:\n\n<code>Text 1 || Link 1\nText 2 || Link 2</code></blockquote>",
+        "target": (
+            "<blockquote>🎯 ᴘʟᴇᴀsᴇ sᴇɴᴅ ᴛʜᴇ ᴄᴏʀʀᴇᴄᴛ ᴛᴀʀɢᴇᴛ ᴍᴇssᴀɢᴇ:</blockquote>\n\n"
+            "ᴇɪᴛʜᴇʀ sᴇɴᴅ ᴛʜᴇ ᴛ.ᴍᴇ ʟɪɴᴋ ᴏꜰ ᴛʜᴇ ᴇxᴀᴄᴛ ᴘᴏsᴛ\n"
+            "(<code>https://t.me/c/1234567890/123</code>)\n\n"
+            "ᴏʀ sᴇɴᴅ <code>channel_id message_id</code>\n"
+            "(<code>-1001234567890 123</code>)"
+        )
     }
 
     cancel_markup = InlineKeyboardMarkup([[InlineKeyboardButton("‹ ʙᴀᴄᴋ ᴛᴏ ᴍᴇɴᴜ", callback_data=f"inst_cancel_{target_msg_id}")]])

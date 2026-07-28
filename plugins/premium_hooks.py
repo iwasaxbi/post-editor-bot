@@ -104,41 +104,21 @@ async def show_wait_timer(client: Client, chat_id: int, wait_seconds: int, used:
     Pool empty ho to plain text fallback.
     used/limit params signature compatibility ke liye rakhe hain.
     """
-    if wait_seconds <= 0:
-        return
-
-    def _timer_text(n: int) -> str:
-        return (
-            f"<blockquote>✦ ᴜɴʟᴏᴄᴋɪɴɢ ʏᴏᴜʀ ꜰɪʟᴇ... {n}s</blockquote>\n\n"
-            "✦ ᴘʀᴇᴍɪᴜᴍ ᴍᴇᴍʙᴇʀs sᴋɪᴘ ᴛʜᴇ ᴡᴀɪᴛ"
-        )
+    text = (
+        "<blockquote>✦ ʏᴏᴜʀ ꜰɪʟᴇ ɪs ʀᴇᴀᴅʏ</blockquote>\n\n"
+        "✦ ᴘʀᴇᴍɪᴜᴍ ᴍᴇᴍʙᴇʀs ɢᴇᴛ ᴀᴅs-ꜰʀᴇᴇ ᴇxᴘᴇʀɪᴇɴᴄᴇ"
+    )
 
     photo = await _get_wait_timer_photo(client)
 
     if photo:
         try:
-            msg = await client.send_photo(chat_id=chat_id, photo=photo, caption=_timer_text(wait_seconds))
+            await client.send_photo(chat_id=chat_id, photo=photo, caption=text)
+            return
         except Exception:
-            photo = None
-            msg = await client.send_message(chat_id=chat_id, text=_timer_text(wait_seconds))
-    else:
-        msg = await client.send_message(chat_id=chat_id, text=_timer_text(wait_seconds))
+            pass
 
-    for remaining in range(wait_seconds - 1, -1, -1):
-        await asyncio.sleep(1)
-        if remaining > 0:
-            try:
-                if photo:
-                    await msg.edit_caption(_timer_text(remaining))
-                else:
-                    await msg.edit_text(_timer_text(remaining))
-            except Exception:
-                pass
-
-    try:
-        await msg.delete()
-    except Exception:
-        pass
+    await client.send_message(chat_id=chat_id, text=text)
 
 
 # ════════════════════════════════════════════════

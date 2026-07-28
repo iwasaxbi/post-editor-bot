@@ -112,9 +112,15 @@ async def send_text(client, message):
                 except InputUserDeactivated:
                     await client.mongodb.del_user(chat_id)
                     deleted += 1
-                except (Forbidden, PeerIdInvalid, ChatAdminRequired):
-                    await client.mongodb.del_user(chat_id)
+                except (Forbidden, PeerIdInvalid, ChatAdminRequired) as e:
+                    # FIX: pehle yahan user ko DB se turant delete kar diya jaata tha,
+                    # lekin ye errors hamesha permanent "user gone" nahi hote (temporary
+                    # Telegram-side issue bhi ho sakta hai). Ab delete NAHI karte —
+                    # sirf unsuccessful count karke retry list me daal dete hain, taaki
+                    # genuine active users galti se userbase se na hat jayen.
+                    print(f"Forbidden/PeerIdInvalid/ChatAdminRequired for {chat_id}: {e}")
                     unsuccessful += 1
+                    failed_ids.append(chat_id)
                 except Exception as e:
                     print(f"Failed to send message to {chat_id}: {e}")
                     unsuccessful += 1
@@ -206,9 +212,15 @@ async def pin_bdcst_text(client, message):
                 except InputUserDeactivated:
                     await client.mongodb.del_user(chat_id)
                     deleted += 1
-                except (Forbidden, PeerIdInvalid, ChatAdminRequired):
-                    await client.mongodb.del_user(chat_id)
+                except (Forbidden, PeerIdInvalid, ChatAdminRequired) as e:
+                    # FIX: pehle yahan user ko DB se turant delete kar diya jaata tha,
+                    # lekin ye errors hamesha permanent "user gone" nahi hote (temporary
+                    # Telegram-side issue bhi ho sakta hai). Ab delete NAHI karte —
+                    # sirf unsuccessful count karke retry list me daal dete hain, taaki
+                    # genuine active users galti se userbase se na hat jayen.
+                    print(f"Forbidden/PeerIdInvalid/ChatAdminRequired for {chat_id}: {e}")
                     unsuccessful += 1
+                    failed_ids.append(chat_id)
                 except Exception as e:
                     print(f"Failed to send message to {chat_id}: {e}")
                     unsuccessful += 1
@@ -304,9 +316,10 @@ async def retry_broadcast(client, message):
         except InputUserDeactivated:
             await client.mongodb.del_user(chat_id)
             deleted += 1
-        except (Forbidden, PeerIdInvalid, ChatAdminRequired):
-            await client.mongodb.del_user(chat_id)
+        except (Forbidden, PeerIdInvalid, ChatAdminRequired) as e:
+            print(f"Forbidden/PeerIdInvalid/ChatAdminRequired for {chat_id}: {e}")
             unsuccessful += 1
+            still_failed_ids.append(chat_id)
         except Exception as e:
             print(f"Retry failed for {chat_id}: {e}")
             unsuccessful += 1

@@ -621,10 +621,11 @@ class MongoDB:
     async def set_free_wait_seconds(self, seconds: int):
         await self.update_bot_setting("free_wait_seconds", seconds) 
 
-    async def save_failed_broadcast(self, user_ids: list, source_chat_id: int, source_msg_id: int):
+    async def save_failed_broadcast(self, user_ids: list, source_chat_id: int, source_msg_id: int, buttons_text: str = ""):
         """
         Broadcast ke baad jo users ko message nahi gaya (blocked/deleted ke alawa),
         unki list save karo taaki /retrybroadcast se dubara bheja ja sake.
+        buttons_text bhi save karte hain taaki retry me same buttons dubara ban sakein.
         """
         await self.settings_data.update_one(
             {"_id": "failed_broadcast_users"},
@@ -632,6 +633,7 @@ class MongoDB:
                 "user_ids": user_ids,
                 "source_chat_id": source_chat_id,
                 "source_msg_id": source_msg_id,
+                "buttons_text": buttons_text,
             }},
             upsert=True
         )

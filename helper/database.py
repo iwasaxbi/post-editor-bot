@@ -639,6 +639,36 @@ class MongoDB:
     async def get_failed_broadcast(self) -> dict | None:
         return await self.settings_data.find_one({"_id": "failed_broadcast_users"})
 
+    def _broadcast_progress_id(self, source_chat_id: int, source_msg_id: int) -> str:
+        return f"broadcast_progress_{source_chat_id}_{source_msg_id}"
+
+    async def save_broadcast_progress(
+        self, source_chat_id: int, source_msg_id: int, done_ids: list, failed_ids: list,
+        successful: int, blocked: int, deleted: int, unsuccessful: int
+    ):
+        """
+        Broadcast chalte waqt beech-beech me progress save karo, taaki bot restart/crash
+        ho jaye toh /broadcast dubara chalane par sirf bache hue users ko bheja jaye.
+        """
+        await self.settings_data.update_one(
+            {"_id": self._broadcast_progress_id(source_chat_id, source_msg_id)},
+            {"$set": {
+                "done_ids": done_ids,
+                "failed_ids": failed_ids,
+                "successful": successful,
+                "blocked": blocked,
+                "deleted": deleted,
+                "unsuccessful": unsuccessful,
+            }},
+            upsert=True
+        )
+
+    async def get_broadcast_progress(self, source_chat_id: int, source_msg_id: int) -> dict | None:
+        return await self.settings_data.find_one({"_id": self._broadcast_progress_id(source_chat_id, source_msg_id)})
+
+    async def clear_broadcast_progress(self, source_chat_id: int, source_msg_id: int):
+        await self.settings_data.delete_one({"_id": self._broadcast_progress_id(source_chat_id, source_msg_id)})
+
     async def get_last_shown_photo(self, photo_type: str) -> str:
         doc = await self.settings_data.find_one({"_id": f"last_shown_{photo_type}"})
         return doc.get("file_id", "") if doc else ""

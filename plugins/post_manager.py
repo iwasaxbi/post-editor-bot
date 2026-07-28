@@ -236,9 +236,19 @@ async def handle_direct_forward(client: Client, message: Message):
         parts = message.text.split("/")
         if len(parts) >= 5:
             try:
-                chat_id = parts[-2]
+                chat_id_part = parts[-2]
                 msg_id = int(parts[-1].split("?")[0])
-                if chat_id.isdigit(): chat_id = int(f"-100{chat_id}")
+                if chat_id_part.isdigit():
+                    chat_id = int(f"-100{chat_id_part}")
+                else:
+                    # FIX: pehle yahan agar link username-based tha (t.me/channelname/123),
+                    # chat_id ek STRING (jaise "avihun") reh jaata tha — resolve nahi hota
+                    # tha. Baad me jab _generate_batch_link me abs(channel_id) chalta tha,
+                    # to "TypeError: bad operand type for abs(): 'str'" crash hota tha.
+                    # Ab yahan bhi wahi _resolve_username_to_chat_id helper use karte hain
+                    # jo "Change Target" flow me use hota hai, taaki username link yahan
+                    # bhi turant numeric chat_id me convert ho jaye.
+                    chat_id = await _resolve_username_to_chat_id(client, chat_id_part, log)
             except Exception as e:
                 log.info(f"[post_manager] Failed to parse t.me link: {e}")
 

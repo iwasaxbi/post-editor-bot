@@ -21,16 +21,33 @@ async def send_text(client, message):
     if user_id in admin_ids:
         
         if message.reply_to_message:
-            query = await client.mongodb.full_userbase()
             broadcast_msg = message.reply_to_message
-            total = 0
-            successful = 0
-            blocked = 0
-            deleted = 0
-            unsuccessful = 0
-            
-            pls_wait = await message.reply("<blockquote><i>Broadcasting Message.. This will Take Some Time</i></blockquote>")
-            failed_ids = []
+            src_chat_id = broadcast_msg.chat.id
+            src_msg_id = broadcast_msg.id
+
+            # Agar pichla broadcast isi message ke liye adhoora reh gaya tha (bot crash/restart),
+            # toh sirf bache hue users ko bhejo — poora dubara nahi.
+            progress = await client.mongodb.get_broadcast_progress(src_chat_id, src_msg_id)
+            if progress:
+                all_users = set(await client.mongodb.full_userbase())
+                done_users = set(progress.get("done_ids", []))
+                query = list(all_users - done_users)
+                successful = progress.get("successful", 0)
+                blocked = progress.get("blocked", 0)
+                deleted = progress.get("deleted", 0)
+                unsuccessful = progress.get("unsuccessful", 0)
+                resume_note = f"<i>Resuming previous broadcast — {len(query)} users left.</i>\n\n"
+            else:
+                query = await client.mongodb.full_userbase()
+                successful = blocked = deleted = unsuccessful = 0
+                resume_note = ""
+
+            total = successful + blocked + deleted + unsuccessful
+
+            pls_wait = await message.reply(f"<blockquote><i>{resume_note}Broadcasting Message.. This will Take Some Time</i></blockquote>")
+            failed_ids = list(progress.get("failed_ids", [])) if progress else []
+            done_ids = list(progress.get("done_ids", [])) if progress else []
+
             for chat_id in query:
                 try:
                     await broadcast_msg.copy(chat_id)
@@ -59,12 +76,17 @@ async def send_text(client, message):
                     unsuccessful += 1
                     failed_ids.append(chat_id)
                 total += 1
+                done_ids.append(chat_id)
                 # Proactive throttle: Telegram ki per-chat/global limit se pehle hi thoda ruk jao,
                 # taaki FloodWait trigger hi na ho (reactive catch sirf safety net rahe)
                 await asyncio.sleep(0.07)
 
-                # Har 20 users ke baad progress update (rate limit ke bina, sirf edit)
+                # Har 20 users ke baad progress DB me save (resume ke liye) + status update
                 if total % 20 == 0:
+                    await client.mongodb.save_broadcast_progress(
+                        src_chat_id, src_msg_id, done_ids, failed_ids,
+                        successful, blocked, deleted, unsuccessful
+                    )
                     try:
                         await pls_wait.edit(
                             f"<blockquote><i>Broadcasting... {total} processed, {successful} sent</i></blockquote>"
@@ -72,10 +94,9 @@ async def send_text(client, message):
                     except Exception:
                         pass
 
-            # Failed users ki list save karo taaki /retrybroadcast se dubara bheja ja sake
-            await client.mongodb.save_failed_broadcast(
-                failed_ids, message.reply_to_message.chat.id, message.reply_to_message.id
-            )
+            # Broadcast poora ho gaya — progress clear karo, failed list retry ke liye save karo
+            await client.mongodb.clear_broadcast_progress(src_chat_id, src_msg_id)
+            await client.mongodb.save_failed_broadcast(failed_ids, src_chat_id, src_msg_id)
 
             retry_note = (
                 f"\n\n<i>Use /retrybroadcast to resend to the {len(failed_ids)} failed users.</i>"

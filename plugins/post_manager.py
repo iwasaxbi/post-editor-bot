@@ -79,12 +79,37 @@ def _build_panel_markup(msg_id: str) -> InlineKeyboardMarkup:
 # hi hai, bas yahan sirf ek text input se chat_id + msg_id nikalta hai
 # (t.me link YA raw channel ID + message id "channel_id msg_id" format me).
 # ═══════════════════════════════════════════════════════════
-def _parse_target_input(text: str):
+# ═══════════════════════════════════════════════════════════
+# TARGET-CHANGE HELPER — "Change Target" ke liye reusable parser.
+# Ye handle_direct_forward wali t.me-link parsing logic (line ~135) jaisi
+# hi hai, bas yahan sirf ek text input se chat_id + msg_id nikalta hai
+# (t.me link YA raw channel ID + message id "channel_id msg_id" format me).
+#
+# FIX: pehle username-based t.me link (t.me/channelname/123) reject ho
+# jaata tha kyunki us se numeric chat_id nikalne ke liye extra API call
+# chahiye thi jo add nahi ki gayi thi. Ab client.get_chat(username) call
+# karke uska numeric ID resolve karte hain — bot us channel me admin/member
+# hona chahiye, warna Telegram khud error dega jo hum wapas None, None
+# ke roop me handle karte hain (reason ke saath log karke).
+#
+# FIX 2: agar sirf channel_id diya gaya (message_id nahi), pehle ye bhi
+# generic "invalid format" maan liya jaata tha. Ab is case ko alag se
+# pehchan ke specific error return karte hain ("msg_id_missing") taaki
+# caller clear message dikha sake — koi guesswork/auto-pick nahi karte,
+# dono values hamesha explicitly chahiye.
+# ═══════════════════════════════════════════════════════════
+async def _parse_target_input(client: Client, text: str, log=None):
     """
-    Returns (chat_id, msg_id) tuple, or (None, None) if input invalid.
+    Returns (chat_id, msg_id, error) tuple.
+    On success: (chat_id, msg_id, None)
+    On failure: (None, None, error_code) where error_code is one of:
+      "msg_id_missing" -> only a channel_id/username was given, no message id
+      "invalid"        -> couldn't parse or resolve at all
     Accepts:
-      - t.me link: https://t.me/channelname/123 or https://t.me/c/1234567890/123
+      - t.me link with numeric channel: https://t.me/c/1234567890/123
+      - t.me link with username:        https://t.me/channelname/123
       - raw form: "-1001234567890 123"  (channel_id space msg_id)
+      - raw form: "channelname 123"     (username space msg_id)
     """
     text = text.strip()
 
@@ -94,29 +119,58 @@ def _parse_target_input(text: str):
             try:
                 chat_id_part = parts[-2]
                 msg_id = int(parts[-1].split("?")[0])
-                if chat_id_part.isdigit():
-                    chat_id = int(f"-100{chat_id_part}")
-                    return chat_id, msg_id
-                # username-based t.me link (public channel) — can't resolve
-                # to a numeric chat_id without an extra API call, so reject
-                # cleanly instead of guessing.
-                return None, None
             except Exception:
-                return None, None
-        return None, None
+                return None, None, "invalid"
 
-    # raw "chat_id msg_id" format
+            if chat_id_part.isdigit():
+                return int(f"-100{chat_id_part}"), msg_id, None
+
+            # username-based t.me link — resolve via get_chat
+            resolved = await _resolve_username_to_chat_id(client, chat_id_part, log)
+            if resolved is None:
+                return None, None, "invalid"
+            return resolved, msg_id, None
+
+        # t.me link without a message id segment (e.g. just t.me/channelname)
+        return None, None, "msg_id_missing"
+
+    # raw "identifier msg_id" format
     tokens = text.split()
     if len(tokens) == 2:
         chat_id_str, msg_id_str = tokens
         try:
-            chat_id = int(chat_id_str)
             msg_id = int(msg_id_str)
-            return chat_id, msg_id
         except ValueError:
-            return None, None
+            return None, None, "invalid"
 
-    return None, None
+        if chat_id_str.lstrip("-").isdigit():
+            return int(chat_id_str), msg_id, None
+
+        # bare username given instead of numeric id
+        resolved = await _resolve_username_to_chat_id(client, chat_id_str, log)
+        if resolved is None:
+            return None, None, "invalid"
+        return resolved, msg_id, None
+
+    if len(tokens) == 1:
+        # only one token given — could be a channel_id or username but no msg_id
+        return None, None, "msg_id_missing"
+
+    return None, None, "invalid"
+
+async def _resolve_username_to_chat_id(client: Client, username: str, log=None):
+    """Resolves a public channel username to its numeric chat_id via get_chat.
+    Returns None if resolution fails for any reason (bot not a member, invalid
+    username, etc.) — caller treats this as an 'invalid' target."""
+    username = username.lstrip("@")
+    try:
+        chat = await client.get_chat(username)
+        return chat.id
+    except Exception as e:
+        if log:
+            log.info(f"[post_manager] _resolve_username_to_chat_id: get_chat('{username}') failed: {e}")
+        return None
+
 
 async def _safe_get_db(client: Client):
     """Safely extracts the active MongoDB instance dynamically"""
@@ -280,13 +334,29 @@ async def handle_direct_forward(client: Client, message: Message):
                 # asli/immediate channel nahi balki uska bhi original source
                 # dikhata hai (double-forwarded post case), yahan se admin
                 # manually sahi channel + message id de sakta hai.
-                new_chat_id, new_live_msg_id = _parse_target_input(message.text)
+                new_chat_id, new_live_msg_id, parse_error = await _parse_target_input(client, message.text, log)
 
-                if new_chat_id is None or new_live_msg_id is None:
-                    log.info(f"[post_manager] edit_target: could not parse input: {message.text!r}")
+                if parse_error:
+                    log.info(f"[post_manager] edit_target: parse failed ({parse_error}) for input: {message.text!r}")
                     err_markup = InlineKeyboardMarkup([[InlineKeyboardButton(
                         "‹ ʙᴀᴄᴋ ᴛᴏ ᴍᴇɴᴜ", callback_data=f"inst_cancel_{target_msg_id}"
                     )]])
+                    if parse_error == "msg_id_missing":
+                        err_text = (
+                            "<blockquote>❌ ᴍᴇssᴀɢᴇ ɪᴅ ᴍɪssɪɴɢ!</blockquote>\n\n"
+                            "ᴀᴀᴘɴᴇ sɪʀᴀ ᴄʜᴀɴɴᴇʟ/ᴜsᴇʀɴᴀᴍᴇ ᴅɪʏᴀ, ᴍᴇssᴀɢᴇ ɪᴅ ɴᴀʜɪ.\n\n"
+                            "sᴇɴᴅ ᴀ ꜰᴜʟʟ ᴛ.ᴍᴇ ʟɪɴᴋ (<code>https://t.me/channelname/123</code>)\n"
+                            "ᴏʀ <code>channel_id message_id</code> (<code>-1001234567890 123</code>)\n\n"
+                            "ᴘᴜʀᴀɴᴀ ᴛᴀʀɢᴇᴛ (ᴀɢᴀʀ ᴛʜᴀ) ᴜɴᴛᴏᴜᴄʜᴇᴅ ʜᴇ. sᴇɴᴅ ᴀɢᴀɪɴ ᴄᴏʀʀᴇᴄᴛʟʏ."
+                        )
+                    else:  # "invalid"
+                        err_text = (
+                            "<blockquote>❌ ɪɴᴠᴀʟɪᴅ ᴛᴀʀɢᴇᴛ!</blockquote>\n\n"
+                            "sᴇɴᴅ ᴀ ᴛ.ᴍᴇ ʟɪɴᴋ (<code>https://t.me/c/1234567890/123</code> ᴏʀ <code>https://t.me/channelname/123</code>)\n"
+                            "ᴏʀ <code>channel_id message_id</code> (<code>-1001234567890 123</code>)\n\n"
+                            "ɪꜰ ʏᴏᴜ ᴜsᴇᴅ ᴀ ᴜsᴇʀɴᴀᴍᴇ, ᴍᴀᴋᴇ sᴜʀᴇ ᴛʜᴇ ʙᴏᴛ ɪs ᴀ ᴍᴇᴍʙᴇʀ/ᴀᴅᴍɪɴ ᴏꜰ ᴛʜᴀᴛ ᴄʜᴀɴɴᴇʟ.\n\n"
+                            "ᴘᴜʀᴀɴᴀ ᴛᴀʀɢᴇᴛ (ᴀɢᴀʀ ᴛʜᴀ) ᴜɴᴛᴏᴜᴄʜᴇᴅ ʜᴇ. sᴇɴᴅ ᴀɢᴀɪɴ ᴄᴏʀʀᴇᴄᴛʟʏ."
+                        )
                     try:
                         await message.delete()
                     except Exception:
@@ -295,13 +365,7 @@ async def handle_direct_forward(client: Client, message: Message):
                         await client.edit_message_text(
                             chat_id=message.chat.id,
                             message_id=state["panel_msg_id"],
-                            text=(
-                                "<blockquote>❌ ɪɴᴠᴀʟɪᴅ ᴛᴀʀɢᴇᴛ ꜰᴏʀᴍᴀᴛ!</blockquote>\n\n"
-                                "sᴇɴᴅ ᴀ ᴛ.ᴍᴇ ʟɪɴᴋ (<code>https://t.me/c/1234567890/123</code>)\n"
-                                "ᴏʀ <code>channel_id message_id</code> (<code>-1001234567890 123</code>)\n\n"
-                                "ᴘᴜʙʟɪᴄ ᴜsᴇʀɴᴀᴍᴇ ʟɪɴᴋs (t.me/username/123) ᴀʀᴇɴ'ᴛ sᴜᴘᴘᴏʀᴛᴇᴅ — ᴜsᴇ ᴛʜᴇ ɴᴜᴍᴇʀɪᴄ ᴄʜᴀɴɴᴇʟ ɪᴅ ɪɴsᴛᴇᴀᴅ.\n\n"
-                                "ᴘᴜʀᴀɴᴀ ᴛᴀʀɢᴇᴛ (ᴀɢᴀʀ ᴛʜᴀ) ᴜɴᴛᴏᴜᴄʜᴇᴅ ʜᴇ. sᴇɴᴅ ᴀɢᴀɪɴ ᴄᴏʀʀᴇᴄᴛʟʏ."
-                            ),
+                            text=err_text,
                             reply_markup=err_markup
                         )
                     except Exception as e:
@@ -470,10 +534,11 @@ async def on_panel_click(client: Client, cq: CallbackQuery):
         "button": "<blockquote>🔗 ᴘʟᴇᴀsᴇ sᴇɴᴅ ᴜʀʟ ʙᴜᴛᴛᴏɴs ɪɴ ꜰᴏʀᴍᴀᴛ:\n\n<code>Text 1 || Link 1\nText 2 || Link 2</code></blockquote>",
         "target": (
             "<blockquote>🎯 ᴘʟᴇᴀsᴇ sᴇɴᴅ ᴛʜᴇ ᴄᴏʀʀᴇᴄᴛ ᴛᴀʀɢᴇᴛ ᴍᴇssᴀɢᴇ:</blockquote>\n\n"
-            "ᴇɪᴛʜᴇʀ sᴇɴᴅ ᴛʜᴇ ᴛ.ᴍᴇ ʟɪɴᴋ ᴏꜰ ᴛʜᴇ ᴇxᴀᴄᴛ ᴘᴏsᴛ\n"
-            "(<code>https://t.me/c/1234567890/123</code>)\n\n"
+            "sᴇɴᴅ ᴛʜᴇ ᴛ.ᴍᴇ ʟɪɴᴋ ᴏꜰ ᴛʜᴇ ᴇxᴀᴄᴛ ᴘᴏsᴛ\n"
+            "(<code>https://t.me/c/1234567890/123</code> ᴏʀ <code>https://t.me/channelname/123</code>)\n\n"
             "ᴏʀ sᴇɴᴅ <code>channel_id message_id</code>\n"
-            "(<code>-1001234567890 123</code>)"
+            "(<code>-1001234567890 123</code> ᴏʀ <code>channelname 123</code>)\n\n"
+            "⚠️ ᴍᴇssᴀɢᴇ ɪᴅ ᴀʟᴡᴀʏs ʀᴇǫᴜɪʀᴇᴅ — ʙᴏᴛ ᴍᴜsᴛ ʙᴇ ᴀ ᴍᴇᴍʙᴇʀ ᴏꜰ ᴛʜᴀᴛ ᴄʜᴀɴɴᴇʟ ɪꜰ ᴜsɪɴɢ ᴜsᴇʀɴᴀᴍᴇ."
         )
     }
 

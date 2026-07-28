@@ -621,6 +621,24 @@ class MongoDB:
     async def set_free_wait_seconds(self, seconds: int):
         await self.update_bot_setting("free_wait_seconds", seconds) 
 
+    async def save_failed_broadcast(self, user_ids: list, source_chat_id: int, source_msg_id: int):
+        """
+        Broadcast ke baad jo users ko message nahi gaya (blocked/deleted ke alawa),
+        unki list save karo taaki /retrybroadcast se dubara bheja ja sake.
+        """
+        await self.settings_data.update_one(
+            {"_id": "failed_broadcast_users"},
+            {"$set": {
+                "user_ids": user_ids,
+                "source_chat_id": source_chat_id,
+                "source_msg_id": source_msg_id,
+            }},
+            upsert=True
+        )
+
+    async def get_failed_broadcast(self) -> dict | None:
+        return await self.settings_data.find_one({"_id": "failed_broadcast_users"})
+
     async def get_last_shown_photo(self, photo_type: str) -> str:
         doc = await self.settings_data.find_one({"_id": f"last_shown_{photo_type}"})
         return doc.get("file_id", "") if doc else ""

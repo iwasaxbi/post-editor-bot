@@ -1,7 +1,47 @@
 from pyrogram import Client, filters
 from pyrogram.raw.types import MessageActionPinMessage
 from pyrogram.errors import FloodWait, UserIsBlocked, InputUserDeactivated, UserNotParticipant, Forbidden, PeerIdInvalid, ChatAdminRequired
+from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 import asyncio
+
+#===============================================================#
+
+def parse_broadcast_buttons(text: str) -> InlineKeyboardMarkup | None:
+    """
+    /broadcast command ke baad ki lines se buttons banata hai.
+    Format:
+        Button Text - https://link.com          -> ek button, ek row
+        Text1 | Text2 - https://l1.com | https://l2.com  -> do buttons, same row
+    Har line = ek row. Agar koi valid line nahi mili, None return karta hai
+    (matlab bina buttons ke normal broadcast hoga).
+    """
+    if not text:
+        return None
+
+    lines = [ln.strip() for ln in text.strip().split("\n") if ln.strip()]
+    rows = []
+
+    for line in lines:
+        if " - " not in line:
+            continue  # invalid line, skip karo (crash mat karo)
+
+        label_part, url_part = line.rsplit(" - ", 1)
+        labels = [l.strip() for l in label_part.split("|") if l.strip()]
+        urls = [u.strip() for u in url_part.split("|") if u.strip()]
+
+        if not labels or not urls or len(labels) != len(urls):
+            continue  # mismatch, skip karo
+
+        row = []
+        for label, url in zip(labels, urls):
+            if not (url.startswith("http://") or url.startswith("https://") or url.startswith("tg://")):
+                continue  # invalid url, skip is button ko
+            row.append(InlineKeyboardButton(label, url=url))
+
+        if row:
+            rows.append(row)
+
+    return InlineKeyboardMarkup(rows) if rows else None
 
 #===============================================================#
 
@@ -24,6 +64,10 @@ async def send_text(client, message):
             broadcast_msg = message.reply_to_message
             src_chat_id = broadcast_msg.chat.id
             src_msg_id = broadcast_msg.id
+
+            # /broadcast ke baad jo bhi text hai, usse buttons banao (agar valid format hai)
+            buttons_text = message.text.split(None, 1)[1] if len(message.text.split(None, 1)) > 1 else ""
+            reply_markup = parse_broadcast_buttons(buttons_text)
 
             # Agar pichla broadcast isi message ke liye adhoora reh gaya tha (bot crash/restart),
             # toh sirf bache hue users ko bhejo — poora dubara nahi.
@@ -50,13 +94,13 @@ async def send_text(client, message):
 
             for chat_id in query:
                 try:
-                    await broadcast_msg.copy(chat_id)
+                    await broadcast_msg.copy(chat_id, reply_markup=reply_markup)
                     successful += 1
                 except FloodWait as e:
                     # Telegram ne bola itna wait karo, uske baad retry karo (max 1 retry, taaki ek user ke liye loop hamesha na phase)
                     await asyncio.sleep(e.x)
                     try:
-                        await broadcast_msg.copy(chat_id)
+                        await broadcast_msg.copy(chat_id, reply_markup=reply_markup)
                         successful += 1
                     except Exception as e2:
                         print(f"Failed to send message to {chat_id} after FloodWait retry: {e2}")
@@ -96,7 +140,7 @@ async def send_text(client, message):
 
             # Broadcast poora ho gaya — progress clear karo, failed list retry ke liye save karo
             await client.mongodb.clear_broadcast_progress(src_chat_id, src_msg_id)
-            await client.mongodb.save_failed_broadcast(failed_ids, src_chat_id, src_msg_id)
+            await client.mongodb.save_failed_broadcast(failed_ids, src_chat_id, src_msg_id, buttons_text)
 
             retry_note = (
                 f"\n\n<i>Use /retrybroadcast to resend to the {len(failed_ids)} failed users.</i>"
@@ -126,6 +170,8 @@ async def pin_bdcst_text(client, message):
         if message.reply_to_message:
             query = await client.mongodb.full_userbase()
             broadcast_msg = message.reply_to_message
+            buttons_text = message.text.split(None, 1)[1] if len(message.text.split(None, 1)) > 1 else ""
+            reply_markup = parse_broadcast_buttons(buttons_text)
             total = 0
             successful = 0
             blocked = 0
@@ -138,7 +184,7 @@ async def pin_bdcst_text(client, message):
             for chat_id in query:
                 try:
                     # Send the message and capture the result
-                    sent_msg = await broadcast_msg.copy(chat_id)
+                    sent_msg = await broadcast_msg.copy(chat_id, reply_markup=reply_markup)
                     successful += 1
     
                     # Pin the sent message immediately after broadcasting
@@ -147,7 +193,7 @@ async def pin_bdcst_text(client, message):
                     # Telegram ne bola itna wait karo, uske baad retry karo (max 1 retry)
                     await asyncio.sleep(e.x)
                     try:
-                        sent_msg = await broadcast_msg.copy(chat_id)
+                        sent_msg = await broadcast_msg.copy(chat_id, reply_markup=reply_markup)
                         successful += 1
                         await client.pin_chat_message(chat_id=chat_id, message_id=sent_msg.id, both_sides=True)
                     except Exception as e2:
@@ -180,7 +226,7 @@ async def pin_bdcst_text(client, message):
                         pass
 
             await client.mongodb.save_failed_broadcast(
-                failed_ids, message.reply_to_message.chat.id, message.reply_to_message.id
+                failed_ids, message.reply_to_message.chat.id, message.reply_to_message.id, buttons_text
             )
 
             retry_note = (
@@ -222,6 +268,8 @@ async def retry_broadcast(client, message):
     user_ids = failed_data["user_ids"]
     source_chat_id = failed_data["source_chat_id"]
     source_msg_id = failed_data["source_msg_id"]
+    buttons_text = failed_data.get("buttons_text", "")
+    reply_markup = parse_broadcast_buttons(buttons_text)
 
     try:
         broadcast_msg = await client.get_messages(source_chat_id, source_msg_id)
@@ -239,12 +287,12 @@ async def retry_broadcast(client, message):
 
     for chat_id in user_ids:
         try:
-            await broadcast_msg.copy(chat_id)
+            await broadcast_msg.copy(chat_id, reply_markup=reply_markup)
             successful += 1
         except FloodWait as e:
             await asyncio.sleep(e.x)
             try:
-                await broadcast_msg.copy(chat_id)
+                await broadcast_msg.copy(chat_id, reply_markup=reply_markup)
                 successful += 1
             except Exception as e2:
                 print(f"Retry failed for {chat_id} after FloodWait: {e2}")
@@ -275,7 +323,7 @@ async def retry_broadcast(client, message):
                 pass
 
     # List update karo — jo abhi bhi fail hue sirf wahi reh jayen
-    await client.mongodb.save_failed_broadcast(still_failed_ids, source_chat_id, source_msg_id)
+    await client.mongodb.save_failed_broadcast(still_failed_ids, source_chat_id, source_msg_id, buttons_text)
 
     status = f"""<blockquote><b><u>Retry Broadcast Completed</u></b></blockquote>
 <blockquote expandable><b>Retried :</b> <code>{total}</code>

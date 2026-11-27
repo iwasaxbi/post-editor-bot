@@ -258,63 +258,113 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
 
 #===============================================================#
 
+async def _smooth_edit(query: CallbackQuery, caption: str, buttons: list, photo: str = ""):
+    markup = InlineKeyboardMarkup(buttons)
+    try:
+        if photo and query.message.photo:
+            await query.message.edit_media(
+                media=InputMediaPhoto(media=photo, caption=caption),
+                reply_markup=markup
+            )
+        elif query.message.photo:
+            await query.message.edit_caption(caption=caption, reply_markup=markup)
+        else:
+            await query.message.edit_text(text=caption, reply_markup=markup, disable_web_page_preview=True)
+    except Exception:
+        try:
+            await query.message.edit_caption(caption=caption, reply_markup=markup)
+        except Exception:
+            await query.message.edit_text(text=caption, reply_markup=markup, disable_web_page_preview=True)
+    await query.answer()
+
+#===============================================================#
+
 @Client.on_callback_query(filters.regex('^home$'))
 async def home(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
 
-    # ✅ FIX v2: start.py ke NAYE layout se exact match kiya —
-    # settings+preview ek hi row mein paired, ✦ symbol prefix har button
-    # pe, aur CLOSE button hataya gaya (start.py mein bhi nahi hai).
     buttons = []
     if user_id in client.admins:
         buttons.append([
             InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings"),
             InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
         ])
-    buttons.append([
-        InlineKeyboardButton("✦ ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1"),
-        InlineKeyboardButton("✦ ʀᴇꜰᴇʀ & ᴇᴀʀɴ", callback_data="refer_menu")
-    ])
-    buttons.append([
-        InlineKeyboardButton("✦ ᴘʀᴏꜰɪʟᴇ", callback_data="my_profile"),
-        InlineKeyboardButton("✦ ᴘʀᴇᴍɪᴜᴍ", callback_data="ph_plans")
-    ])
-    buttons.append([InlineKeyboardButton("✦ ᴀʙᴏᴜᴛ", callback_data="about")])
-    # CLOSE button jaanbujh kar nahi rakha — start.py se consistent
 
-    start_text = client.messages.get('START', 'No Start Message').format(
-        first=query.from_user.first_name,
-        last=query.from_user.last_name,
-        username=None if not query.from_user.username else '@' + query.from_user.username,
-        mention=query.from_user.mention,
-        id=query.from_user.id
+    buttons.append([
+        InlineKeyboardButton("• ʜᴏᴡ ᴛᴏ ᴜsᴇ", callback_data="how_to_use"),
+        InlineKeyboardButton("• ᴄʜᴀɴɴᴇʟs", callback_data="channels_menu")
+    ])
+    buttons.append([
+        InlineKeyboardButton("🔴 ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+    ])
+
+    start_caption = (
+        "<b>↻ FILE SHARE BOT</b>\n\n"
+        "<blockquote>◈ ʏᴏᴜʀ <b>ꜰɪʟᴇ sʜᴀʀɪɴɢ</b> ʙᴏᴛ <b>ɪs</b> ᴏɴ<b>ʟɪ</b>ɴᴇ, ᴜ<b>s</b>ᴇ ᴛʜᴇ\n"
+        "ʙᴜᴛᴛᴏɴ<b>s</b> ʙᴇ<b>ʟ</b>ᴏᴡ ᴛᴏ ᴄᴏɴᴛ<b>ɪ</b>ɴᴜᴇ..</blockquote>"
     )
 
     home_photo = await _pick_random_photo(client, "HOME", "START_PHOTO")
+    await _smooth_edit(query, start_caption, buttons, home_photo)
 
-    if home_photo:
-        await client.send_photo(
-            chat_id=query.message.chat.id,
-            photo=home_photo,
-            caption=start_text,
-            reply_markup=InlineKeyboardMarkup(buttons)
-        )
-        await asyncio.sleep(0.3)
-        try:
-            await query.message.delete()
-        except Exception:
-            pass
-    else:
-        await query.message.edit_text(
-            text=start_text,
-            reply_markup=InlineKeyboardMarkup(buttons)
-        )
+#===============================================================#
+
+@Client.on_callback_query(filters.regex('^how_to_use$'))
+async def how_to_use(client: Client, query: CallbackQuery):
+    buttons = [
+        [
+            InlineKeyboardButton("• ᴏᴡɴᴇʀ", url="https://t.me/PROAXBI"),
+            InlineKeyboardButton("• sᴜᴘᴘᴏʀᴛ", url="https://t.me/INSANEAVII")
+        ],
+        [
+            InlineKeyboardButton("• ʙᴀᴄᴋ", callback_data="home"),
+            InlineKeyboardButton("🔴 ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+        ]
+    ]
+
+    caption = (
+        "<b>↻ 📖 HOW TO USE THIS BOT</b>\n\n"
+        "<blockquote>• <b>FOR USERS:</b>\n"
+        "▸ ᴄʟɪᴄᴋ ᴏɴ ᴀɴʏ sʜᴀʀᴇᴅ ꜰɪʟᴇ ᴏʀ ʙᴀᴛᴄʜ ʟɪɴᴋ.\n"
+        "▸ ᴊᴏɪɴ ᴛʜᴇ ʀᴇǫᴜɪʀᴇᴅ ᴄʜᴀɴɴᴇʟ(s) ɪꜰ ᴘʀᴏᴍᴘᴛᴇᴅ.\n"
+        "▸ ᴄʟɪᴄᴋ <b>TRY AGAIN ↻</b> ᴛᴏ ʀᴇᴄᴇɪᴠᴇ ʏᴏᴜʀ ꜰɪʟᴇs ɪɴsᴛᴀɴᴛʟʏ!\n"
+        "▸ ɴᴏ sʜᴏʀᴛᴇɴᴇʀs, ɴᴏ ᴀᴅs — ᴅɪʀᴇᴄᴛ ꜰᴀsᴛ ᴅᴏᴡɴʟᴏᴀᴅ.</blockquote>\n\n"
+        "<blockquote>• <b>FOR ADMINS:</b>\n"
+        "▸ sᴇɴᴅ / ꜰᴏʀᴡᴀʀᴅ ᴀɴʏ ꜰɪʟᴇ ᴛᴏ ɢᴇɴᴇʀᴀᴛᴇ ᴀ sʜᴀʀᴇᴀʙʟᴇ ʟɪɴᴋ.\n"
+        "▸ ᴜsᴇ <code>/batch</code> ᴏʀ <code>/genlink</code> ᴛᴏ ᴄʀᴇᴀᴛᴇ ꜰᴏʀᴍᴀᴛᴛᴇᴅ ʙᴀᴛᴄʜ ʟɪɴᴋs.</blockquote>"
+    )
+
+    help_photo = await _pick_random_photo(client, "ABOUT", "START_PHOTO")
+    await _smooth_edit(query, caption, buttons, help_photo)
+
+#===============================================================#
+
+@Client.on_callback_query(filters.regex('^channels_menu$'))
+async def channels_menu(client: Client, query: CallbackQuery):
+    buttons = [
+        [
+            InlineKeyboardButton("• ʙᴀᴄᴋ", callback_data="home"),
+            InlineKeyboardButton("🔴 ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+        ]
+    ]
+
+    caption = (
+        "<b>↻ OUR OFFICIAL NETWORK</b>\n\n"
+        "<blockquote>• <i>ᴄʜᴇᴄᴋ ᴏᴜʀ ᴏꜰꜰɪᴄɪᴀʟ ᴄʜᴀɴɴᴇʟs &amp; ᴄᴏᴍᴍᴜɴɪᴛɪᴇs!</i></blockquote>\n\n"
+        "<blockquote expandable>"
+        "▸ <b>MANHWA HUB:</b> <a href='https://t.me/MANHWAFLIXHUB'>MANHWA FLIX</a>\n"
+        "▸ <b>OFFICIAL:</b> <a href='https://t.me/INSANEAVII'>AXBI OFFICIAL</a>\n"
+        "▸ <b>OWNER:</b> <a href='https://t.me/PROAXBI'>@PROAXBI</a>"
+        "</blockquote>"
+    )
+
+    channels_photo = await _pick_random_photo(client, "HOME", "START_PHOTO")
+    await _smooth_edit(query, caption, buttons, channels_photo)
 
 #===============================================================#
 
 @Client.on_callback_query(filters.regex('^about$'))
 async def about(client: Client, query: CallbackQuery):
-    # ✅ FIX: Minimal buttons — back aur close
     buttons = [
         [InlineKeyboardButton("ʙᴀᴄᴋ", callback_data="home")],
         [InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="close")]
@@ -408,9 +458,6 @@ async def unban(client: Client, message: Message):
 
 #===============================================================#
 
-
-#===============================================================#
-
 @Client.on_callback_query(filters.regex('^refer_menu$'))
 async def refer_menu(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
@@ -448,7 +495,7 @@ async def refer_menu(client: Client, query: CallbackQuery):
         await client.send_message(user_id, text, reply_markup=markup)
     await query.answer()
 
-    #===============================================================#
+#===============================================================#
 
 @Client.on_callback_query(filters.regex('^preview_menu$'))
 async def preview_menu(client: Client, query: CallbackQuery):
@@ -507,8 +554,6 @@ async def preview_limit(client: Client, query: CallbackQuery):
 async def handle_get_files_unlock(client: Client, query: CallbackQuery):
     from helper.helper_func import handle_get_files_unlock as _handler
     await _handler(client, query)
-
-#===============================================================#
 
 #===============================================================#
 
@@ -600,7 +645,7 @@ async def my_profile(client: Client, query: CallbackQuery):
         await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(buttons))
     except Exception:
         await client.send_message(user_id, text, reply_markup=InlineKeyboardMarkup(buttons))
-    await query.answer()    
+    await query.answer()
 
 #===============================================================#
 

@@ -1,7 +1,7 @@
 from helper.helper_func import *
 from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
-from pyrogram.errors import FloodWait 
+from pyrogram.errors import FloodWait
 import humanize
 import random
 import asyncio
@@ -41,7 +41,8 @@ async def start_command(client: Client, message: Message):
             if batch_data and "file_id" in batch_data:
                 await client.send_cached_media(chat_id=message.from_user.id, file_id=batch_data["file_id"], caption=f"◈ <b>{batch_data.get('title', 'Manga')}</b> ◈\n\n➣ <i>Enjoy your read!</i>")
                 return
-        except Exception as e: client.LOGGER(__name__, client.name).warning(f"Bridge Error: {e}")
+        except Exception as e:
+            client.LOGGER(__name__, client.name).warning(f"Bridge Error: {e}")
 
     client.LOGGER(__name__, client.name).info(f"🔔 /start RECEIVED from {message.from_user.id}")
     user_id = message.from_user.id
@@ -53,7 +54,8 @@ async def start_command(client: Client, message: Message):
                 username=message.from_user.username,
                 first_name=message.from_user.first_name
             )
-        except Exception as e: client.LOGGER(__name__, client.name).warning(f"Error adding a user:\n{e}")
+        except Exception as e:
+            client.LOGGER(__name__, client.name).warning(f"Error adding a user:\n{e}")
     else:
         try:
             await client.mongodb.update_user_info(
@@ -65,7 +67,8 @@ async def start_command(client: Client, message: Message):
             pass
 
     is_banned = await client.mongodb.is_banned(user_id)
-    if is_banned: return await message.reply("**You have been banned from using this bot!**")
+    if is_banned:
+        return await message.reply("**You have been banned from using this bot!**")
 
     text = message.text
     if len(text) > 7 and text.split(" ", 1)[1].startswith("ref_"):
@@ -74,9 +77,12 @@ async def start_command(client: Client, message: Message):
             if referrer_id != user_id and not present:
                 credited = await client.mongodb.add_referral(referrer_id, user_id)
                 if credited:
-                    try: await client.send_message(chat_id=referrer_id, text=("<blockquote>✦ ʀᴇꜰᴇʀʀᴀʟ ʙᴏɴᴜs</blockquote>\n\nꜱᴏᴍᴇᴏɴᴇ ᴊᴏɪɴᴇᴅ ᴜsɪɴɢ ʏᴏᴜʀ ʟɪɴᴋ\n✦ +20 ᴄʀᴇᴅɪᴛs ᴀᴅᴅᴇᴅ"))
-                    except: pass
-        except: pass
+                    try:
+                        await client.send_message(chat_id=referrer_id, text=("<blockquote>✦ ʀᴇꜰᴇʀʀᴀʟ ʙᴏɴᴜs</blockquote>\n\nꜱᴏᴍᴇᴏɴᴇ ᴊᴏɪɴᴇᴅ ᴜsɪɴɢ ʏᴏᴜʀ ʟɪɴᴋ\n✦ +20 ᴄʀᴇᴅɪᴛs ᴀᴅᴅᴇᴅ"))
+                    except:
+                        pass
+        except:
+            pass
 
     if len(text) > 7:
         try:
@@ -86,7 +92,8 @@ async def start_command(client: Client, message: Message):
             if base64_string.startswith("yu3elk"):
                 base64_string = base64_string[6:-1]
                 is_short_link = True
-        except IndexError: return await message.reply("Invalid command format.")
+        except IndexError:
+            return await message.reply("Invalid command format.")
 
         is_user_pro = await client.mongodb.is_pro(user_id)
         shortner_enabled = getattr(client, 'shortner_enabled', True)
@@ -105,13 +112,6 @@ async def start_command(client: Client, message: Message):
         try:
             string = await decode(base64_string)
 
-            # ✅ NEW: /custom_batch links ("cbatch-<channel_id>-<id1_id2_id3...>")
-            # ko decode karne ke liye alag branch. Purana "get-..." wala
-            # decode logic bilkul waisa hi neeche "else:" ke andar hai,
-            # kuch bhi delete/change nahi kiya gaya.
-            # ✅ NEW: naya chhota-payload format ("cbatch2-<batch_id>") —
-            # poori ID list ab DB se aati hai, order bilkul waisa hi jaisa
-            # collect hua tha (list order untouched).
             if string.startswith("cbatch2-"):
                 batch_id = string.split("cbatch2-", 1)[1]
                 batch_data = await client.mongodb.get_recent_batch(batch_id)
@@ -140,7 +140,8 @@ async def start_command(client: Client, message: Message):
                             start_test = int(encoded_start / channel_multiplier); end_test = int(encoded_end / channel_multiplier)
                             if encoded_start % channel_multiplier == 0 and encoded_end % channel_multiplier == 0:
                                 source_channel_id = channel_id; start = start_test; end = end_test; break
-                        if source_channel_id is None: source_channel_id = client.db; start = start_primary; end = end_primary
+                        if source_channel_id is None:
+                            source_channel_id = client.db; start = start_primary; end = end_primary
                     ids = range(start, end + 1) if start <= end else list(range(start, end - 1, -1))
                 elif len(argument) == 2:
                     encoded_msg = int(argument[1])
@@ -156,8 +157,10 @@ async def start_command(client: Client, message: Message):
                                 msg_id_test = int(encoded_msg / channel_multiplier)
                                 if encoded_msg % channel_multiplier == 0:
                                     source_channel_id = channel_id; ids = [msg_id_test]; break
-                            if source_channel_id is None: source_channel_id = client.db_channel.id if hasattr(client, 'db_channel') else client.db; ids = [msg_id_primary]
-                    else: source_channel_id = client.db; ids = [int(encoded_msg / abs(client.db))]
+                            if source_channel_id is None:
+                                source_channel_id = client.db_channel.id if hasattr(client, 'db_channel') else client.db; ids = [msg_id_primary]
+                    else:
+                        source_channel_id = client.db; ids = [int(encoded_msg / abs(client.db))]
         except Exception as e:
             client.LOGGER(__name__, client.name).warning(f"Error decoding base64: {e}")
             return await message.reply("⚠️ Invalid or expired link.")
@@ -172,17 +175,26 @@ async def start_command(client: Client, message: Message):
                     messages.extend(valid_msgs)
                     if len(valid_msgs) < len(list(ids)):
                         missing_ids = [mid for mid in ids if mid not in {msg.id for msg in valid_msgs}]
-                        if missing_ids: messages.extend(await get_messages(client, missing_ids))
-                except Exception: messages = await get_messages(client, ids)
-            else: messages = await get_messages(client, ids)
+                        if missing_ids:
+                            messages.extend(await get_messages(client, missing_ids))
+                except Exception:
+                    messages = await get_messages(client, ids)
+            else:
+                messages = await get_messages(client, ids)
         except Exception as e:
-            await temp_msg.edit_text("Something went wrong!"); client.LOGGER(__name__, client.name).warning(f"Error: {e}"); return
-        if not messages: return await temp_msg.edit("Couldn't find the files.")
+            await temp_msg.edit_text("Something went wrong!")
+            client.LOGGER(__name__, client.name).warning(f"Error: {e}")
+            return
+        if not messages:
+            return await temp_msg.edit("Couldn't find the files.")
         await temp_msg.delete()
 
         allowed, info = await check_and_track_usage(client, user_id)
-        if not allowed: await send_limit_nudge(client, message.from_user.id, info["used"], info["limit"]); return
-        if info and not info.get("is_premium", True): await show_wait_timer(client, message.from_user.id, info["wait_seconds"], info["used"], info["limit"])
+        if not allowed:
+            await send_limit_nudge(client, message.from_user.id, info["used"], info["limit"])
+            return
+        if info and not info.get("is_premium", True):
+            await show_wait_timer(client, message.from_user.id, info["wait_seconds"], info["used"], info["limit"])
 
         yugen_msgs = []
         for msg in messages:
@@ -196,47 +208,48 @@ async def start_command(client: Client, message: Message):
                 await asyncio.sleep(e.x)
                 copied_msg = await msg.copy(chat_id=message.from_user.id, caption=caption, reply_markup=reply_markup, protect_content=client.protect)
                 yugen_msgs.append(copied_msg)
-            except Exception as e: client.LOGGER(__name__, client.name).warning(f"Failed to send: {e}")
-        if messages and client.auto_del > 0: asyncio.create_task(batch_auto_del_notification(bot_username=client.username, messages=yugen_msgs, delay_time=client.auto_del, transfer_link=original_payload, chat_id=message.from_user.id, client=client))
+            except Exception as e:
+                client.LOGGER(__name__, client.name).warning(f"Failed to send: {e}")
+        if messages and client.auto_del > 0:
+            asyncio.create_task(batch_auto_del_notification(bot_username=client.username, messages=yugen_msgs, delay_time=client.auto_del, transfer_link=original_payload, chat_id=message.from_user.id, client=client))
         return
 
     else:
         buttons = []
-        # NAYA LAYOUT: pehle har button apni alag row leta tha (messy, lambi
-        # list jaisa dikhta tha). Ab hum buttons ko 2-2 ki symmetric rows
-        # mein group karte hain — clean grid jaisa dikhta hai. Font/text
-        # bilkul same hai (✦ ꜰᴇᴀᴛᴜʀᴇs, etc), koi small-caps style change
-        # nahi kiya. CLOSE button hata diya hai - user ko bot pe hi rakhna
-        # hai, use bahar nikalne ka button dena hi nahi tha.
-        admin_buttons = []
         if user_id in client.admins:
-            # Admin ke dono buttons ek row mein saath - pehle alag-alag
-            # rows mein the.
-            admin_buttons.append([
+            buttons.append([
                 InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings"),
                 InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
             ])
-        buttons.extend(admin_buttons)
 
-        # Main user buttons - 2-2 ki rows mein paired, ✦ symbol prefix
-        # baaki bot ki styling ke consistent (FSUB, refer msg, etc mein
-        # already ✦ use ho raha hai)
         buttons.append([
-            InlineKeyboardButton("✦ ꜰᴇᴀᴛᴜʀᴇs", callback_data="help_page_1"),
-            InlineKeyboardButton("✦ ʀᴇꜰᴇʀ & ᴇᴀʀɴ", callback_data="refer_menu")
+            InlineKeyboardButton("• ʜᴏᴡ ᴛᴏ ᴜsᴇ", callback_data="how_to_use"),
+            InlineKeyboardButton("• ᴄʜᴀɴɴᴇʟs", callback_data="channels_menu")
         ])
         buttons.append([
-            InlineKeyboardButton("✦ ᴘʀᴏꜰɪʟᴇ", callback_data="my_profile"),
-            InlineKeyboardButton("✦ ᴘʀᴇᴍɪᴜᴍ", callback_data="ph_plans")
+            InlineKeyboardButton("🔴 ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
         ])
-        # ABOUT akela reh jaata hai (odd count) - full width single row mein
-        buttons.append([InlineKeyboardButton("✦ ᴀʙᴏᴜᴛ", callback_data="about")])
-        # CLOSE button jaanbujh kar hataya gaya hai - user ko engaged
-        # rakhna hai bot pe, use exit karne ka shortcut nahi dena.
+
+        start_caption = (
+            "<b>↻ FILE SHARE BOT</b>\n\n"
+            "<blockquote>◈ ʏᴏᴜʀ <b>ꜰɪʟᴇ sʜᴀʀɪɴɢ</b> ʙᴏᴛ <b>ɪs</b> ᴏɴ<b>ʟɪ</b>ɴᴇ, ᴜ<b>s</b>ᴇ ᴛʜᴇ\n"
+            "ʙᴜᴛᴛᴏɴ<b>s</b> ʙᴇ<b>ʟ</b>ᴏᴡ ᴛᴏ ᴄᴏɴᴛ<b>ɪ</b>ɴᴜᴇ..</blockquote>"
+        )
+
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
-        start_text = await client.mongodb.get_message_setting("START", default="Welcome, {mention}")
-        try: start_caption = start_text.format(first=message.from_user.first_name, last=message.from_user.last_name, username=None if not message.from_user.username else '@' + message.from_user.username, mention=message.from_user.mention, id=message.from_user.id)
-        except: start_caption = start_text
-        if start_photo: await client.send_photo(chat_id=message.chat.id, photo=start_photo, caption=start_caption, message_effect_id=MSG_EFFECT, reply_markup=InlineKeyboardMarkup(buttons))
-        else: await client.send_message(chat_id=message.chat.id, text=start_caption, message_effect_id=MSG_EFFECT, reply_markup=InlineKeyboardMarkup(buttons))
+        if start_photo:
+            await client.send_photo(
+                chat_id=message.chat.id,
+                photo=start_photo,
+                caption=start_caption,
+                message_effect_id=MSG_EFFECT,
+                reply_markup=InlineKeyboardMarkup(buttons)
+            )
+        else:
+            await client.send_message(
+                chat_id=message.chat.id,
+                text=start_caption,
+                message_effect_id=MSG_EFFECT,
+                reply_markup=InlineKeyboardMarkup(buttons)
+            )
         return

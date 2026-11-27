@@ -241,16 +241,16 @@ async def start_command(client: Client, message: Message):
         buttons = []
         if user_id in client.admins:
             buttons.append([
-                _btn("• sᴇᴛᴛɪɴɢs", callback_data="settings"),
-                _btn("• ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
+                _btn("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings"),
+                _btn("◎ ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
             ])
 
         buttons.append([
-            _btn("• ʜᴏᴡ ᴛᴏ ᴜsᴇ", style="primary", callback_data="how_to_use"),
-            _btn("• ᴄʜᴀɴɴᴇʟs", style="primary", callback_data="channels_menu")
+            _btn("◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ", style="primary", callback_data="how_to_use"),
+            _btn("❖ ᴄʜᴀɴɴᴇʟs", style="primary", callback_data="channels_menu")
         ])
         buttons.append([
-            _btn("• ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+            _btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
         ])
 
         start_caption = (

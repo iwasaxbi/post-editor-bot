@@ -296,16 +296,16 @@ async def home(client: Client, query: CallbackQuery):
     buttons = []
     if user_id in client.admins:
         buttons.append([
-            _btn("• sᴇᴛᴛɪɴɢs", callback_data="settings"),
-            _btn("• ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
+            _btn("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings"),
+            _btn("◎ ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
         ])
 
     buttons.append([
-        _btn("• ʜᴏᴡ ᴛᴏ ᴜsᴇ", style="primary", callback_data="how_to_use"),
-        _btn("• ᴄʜᴀɴɴᴇʟs", style="primary", callback_data="channels_menu")
+        _btn("◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ", style="primary", callback_data="how_to_use"),
+        _btn("❖ ᴄʜᴀɴɴᴇʟs", style="primary", callback_data="channels_menu")
     ])
     buttons.append([
-        _btn("• ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+        _btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
     ])
 
     start_caption = (
@@ -323,17 +323,17 @@ async def home(client: Client, query: CallbackQuery):
 async def how_to_use(client: Client, query: CallbackQuery):
     buttons = [
         [
-            _btn("• ᴏᴡɴᴇʀ", url="https://t.me/PROAXBI"),
-            _btn("• sᴜᴘᴘᴏʀᴛ", url="https://t.me/INSANEAVII")
+            _btn("⌘ ᴏᴡɴᴇʀ", url="https://t.me/PROAXBI"),
+            _btn("✦ sᴜᴘᴘᴏʀᴛ", url="https://t.me/INSANEAVII")
         ],
         [
-            _btn("• ʙᴀᴄᴋ", style="primary", callback_data="home"),
-            _btn("• ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+            _btn("↩ ʙᴀᴄᴋ", style="primary", callback_data="home"),
+            _btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
         ]
     ]
 
     caption = (
-        "<b>↻ 📖 ʜᴏᴡ ᴛᴏ ᴜsᴇ ᴛʜɪs ʙᴏᴛ</b>\n\n"
+        "<b>↻ ◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ ᴛʜɪs ʙᴏᴛ</b>\n\n"
         "<blockquote>• <b>ꜰᴏʀ ᴜsᴇʀs:</b>\n"
         "▸ ᴄʟɪᴄᴋ ᴏɴ ᴀɴʏ sʜᴀʀᴇᴅ ꜰɪʟᴇ ᴏʀ ʙᴀᴛᴄʜ ʟɪɴᴋ.\n"
         "▸ ᴊᴏɪɴ ᴛʜᴇ ʀᴇǫᴜɪʀᴇᴅ ᴄʜᴀɴɴᴇʟ(s) ɪꜰ ᴘʀᴏᴍᴘᴛᴇᴅ.\n"
@@ -353,13 +353,13 @@ async def how_to_use(client: Client, query: CallbackQuery):
 async def channels_menu(client: Client, query: CallbackQuery):
     buttons = [
         [
-            _btn("• ʙᴀᴄᴋ", style="primary", callback_data="home"),
-            _btn("• ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+            _btn("↩ ʙᴀᴄᴋ", style="primary", callback_data="home"),
+            _btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
         ]
     ]
 
     caption = (
-        "<b>↻ ᴏᴜʀ ᴏꜰꜰɪᴄɪᴀʟ ɴᴇᴛᴡᴏʀᴋ</b>\n\n"
+        "<b>↻ ❖ ᴏᴜʀ ᴏꜰꜰɪᴄɪᴀʟ ɴᴇᴛᴡᴏʀᴋ</b>\n\n"
         "<blockquote>• ᴄʜᴇᴄᴋ ᴏᴜʀ ᴏꜰꜰɪᴄɪᴀʟ ᴄʜᴀɴɴᴇʟs &amp; ᴄᴏᴍᴍᴜɴɪᴛɪᴇs!</blockquote>\n\n"
         "<blockquote expandable>"
         "▸ <b>ᴍᴀɴʜᴡᴀ ʜᴜʙ:</b> <a href='https://t.me/MANHWAFLIXHUB'>ᴍᴀɴʜᴡᴀ ꜰʟɪx</a>\n"
@@ -376,8 +376,8 @@ async def channels_menu(client: Client, query: CallbackQuery):
 @Client.on_callback_query(filters.regex('^about$'))
 async def about(client: Client, query: CallbackQuery):
     buttons = [
-        [InlineKeyboardButton("ʙᴀᴄᴋ", callback_data="home")],
-        [InlineKeyboardButton("ᴄʟᴏsᴇ", callback_data="close")]
+        [InlineKeyboardButton("↩ ʙᴀᴄᴋ", callback_data="home")],
+        [InlineKeyboardButton("✕ ᴄʟᴏsᴇ", callback_data="close")]
     ]
 
     about_text = client.messages.get('ABOUT', 'No About Message').format(

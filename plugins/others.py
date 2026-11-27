@@ -7,6 +7,16 @@ import asyncio
 
 #===============================================================#
 
+def _btn(text: str, style: str = None, **kwargs):
+    if style:
+        try:
+            return InlineKeyboardButton(text, style=style, **kwargs)
+        except TypeError:
+            pass
+    return InlineKeyboardButton(text, **kwargs)
+
+#===============================================================#
+
 @Client.on_message(filters.command('db') & filters.private)
 async def db_channels_command(client: Client, message: Message):
     if message.from_user.id not in client.admins:
@@ -286,22 +296,22 @@ async def home(client: Client, query: CallbackQuery):
     buttons = []
     if user_id in client.admins:
         buttons.append([
-            InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings"),
-            InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
+            _btn("• sᴇᴛᴛɪɴɢs", callback_data="settings"),
+            _btn("• ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
         ])
 
     buttons.append([
-        InlineKeyboardButton("• ʜᴏᴡ ᴛᴏ ᴜsᴇ", callback_data="how_to_use"),
-        InlineKeyboardButton("• ᴄʜᴀɴɴᴇʟs", callback_data="channels_menu")
+        _btn("• ʜᴏᴡ ᴛᴏ ᴜsᴇ", style="primary", callback_data="how_to_use"),
+        _btn("• ᴄʜᴀɴɴᴇʟs", style="primary", callback_data="channels_menu")
     ])
     buttons.append([
-        InlineKeyboardButton("🔴 ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+        _btn("• ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
     ])
 
     start_caption = (
-        "<b>↻ FILE SHARE BOT</b>\n\n"
-        "<blockquote>◈ ʏᴏᴜʀ <b>ꜰɪʟᴇ sʜᴀʀɪɴɢ</b> ʙᴏᴛ <b>ɪs</b> ᴏɴ<b>ʟɪ</b>ɴᴇ, ᴜ<b>s</b>ᴇ ᴛʜᴇ\n"
-        "ʙᴜᴛᴛᴏɴ<b>s</b> ʙᴇ<b>ʟ</b>ᴏᴡ ᴛᴏ ᴄᴏɴᴛ<b>ɪ</b>ɴᴜᴇ..</blockquote>"
+        "<b>↻ ꜰɪʟᴇ sʜᴀʀᴇ ʙᴏᴛ</b>\n\n"
+        "<blockquote>◈ ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴛʜᴇ ꜰɪʟᴇ sʜᴀʀɪɴɢ ᴀᴜᴛᴏᴍᴀᴛɪᴏɴ ʙᴏᴛ, "
+        "ᴍᴀɴᴀɢᴇ ʏᴏᴜʀ ᴘʀᴇꜰᴇʀᴇɴᴄᴇs ꜰʀᴏᴍ ᴛʜᴇ ʙᴜᴛᴛᴏɴs ʙᴇʟᴏᴡ..</blockquote>"
     )
 
     home_photo = await _pick_random_photo(client, "HOME", "START_PHOTO")
@@ -313,23 +323,23 @@ async def home(client: Client, query: CallbackQuery):
 async def how_to_use(client: Client, query: CallbackQuery):
     buttons = [
         [
-            InlineKeyboardButton("• ᴏᴡɴᴇʀ", url="https://t.me/PROAXBI"),
-            InlineKeyboardButton("• sᴜᴘᴘᴏʀᴛ", url="https://t.me/INSANEAVII")
+            _btn("• ᴏᴡɴᴇʀ", url="https://t.me/PROAXBI"),
+            _btn("• sᴜᴘᴘᴏʀᴛ", url="https://t.me/INSANEAVII")
         ],
         [
-            InlineKeyboardButton("• ʙᴀᴄᴋ", callback_data="home"),
-            InlineKeyboardButton("🔴 ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+            _btn("• ʙᴀᴄᴋ", style="primary", callback_data="home"),
+            _btn("• ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
         ]
     ]
 
     caption = (
-        "<b>↻ 📖 HOW TO USE THIS BOT</b>\n\n"
-        "<blockquote>• <b>FOR USERS:</b>\n"
+        "<b>↻ 📖 ʜᴏᴡ ᴛᴏ ᴜsᴇ ᴛʜɪs ʙᴏᴛ</b>\n\n"
+        "<blockquote>• <b>ꜰᴏʀ ᴜsᴇʀs:</b>\n"
         "▸ ᴄʟɪᴄᴋ ᴏɴ ᴀɴʏ sʜᴀʀᴇᴅ ꜰɪʟᴇ ᴏʀ ʙᴀᴛᴄʜ ʟɪɴᴋ.\n"
         "▸ ᴊᴏɪɴ ᴛʜᴇ ʀᴇǫᴜɪʀᴇᴅ ᴄʜᴀɴɴᴇʟ(s) ɪꜰ ᴘʀᴏᴍᴘᴛᴇᴅ.\n"
-        "▸ ᴄʟɪᴄᴋ <b>TRY AGAIN ↻</b> ᴛᴏ ʀᴇᴄᴇɪᴠᴇ ʏᴏᴜʀ ꜰɪʟᴇs ɪɴsᴛᴀɴᴛʟʏ!\n"
+        "▸ ᴄʟɪᴄᴋ <b>ᴛʀʏ ᴀɢᴀɪɴ ↻</b> ᴛᴏ ʀᴇᴄᴇɪᴠᴇ ʏᴏᴜʀ ꜰɪʟᴇs ɪɴsᴛᴀɴᴛʟʏ!\n"
         "▸ ɴᴏ sʜᴏʀᴛᴇɴᴇʀs, ɴᴏ ᴀᴅs — ᴅɪʀᴇᴄᴛ ꜰᴀsᴛ ᴅᴏᴡɴʟᴏᴀᴅ.</blockquote>\n\n"
-        "<blockquote>• <b>FOR ADMINS:</b>\n"
+        "<blockquote>• <b>ꜰᴏʀ ᴀᴅᴍɪɴs:</b>\n"
         "▸ sᴇɴᴅ / ꜰᴏʀᴡᴀʀᴅ ᴀɴʏ ꜰɪʟᴇ ᴛᴏ ɢᴇɴᴇʀᴀᴛᴇ ᴀ sʜᴀʀᴇᴀʙʟᴇ ʟɪɴᴋ.\n"
         "▸ ᴜsᴇ <code>/batch</code> ᴏʀ <code>/genlink</code> ᴛᴏ ᴄʀᴇᴀᴛᴇ ꜰᴏʀᴍᴀᴛᴛᴇᴅ ʙᴀᴛᴄʜ ʟɪɴᴋs.</blockquote>"
     )
@@ -343,18 +353,18 @@ async def how_to_use(client: Client, query: CallbackQuery):
 async def channels_menu(client: Client, query: CallbackQuery):
     buttons = [
         [
-            InlineKeyboardButton("• ʙᴀᴄᴋ", callback_data="home"),
-            InlineKeyboardButton("🔴 ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+            _btn("• ʙᴀᴄᴋ", style="primary", callback_data="home"),
+            _btn("• ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
         ]
     ]
 
     caption = (
-        "<b>↻ OUR OFFICIAL NETWORK</b>\n\n"
-        "<blockquote>• <i>ᴄʜᴇᴄᴋ ᴏᴜʀ ᴏꜰꜰɪᴄɪᴀʟ ᴄʜᴀɴɴᴇʟs &amp; ᴄᴏᴍᴍᴜɴɪᴛɪᴇs!</i></blockquote>\n\n"
+        "<b>↻ ᴏᴜʀ ᴏꜰꜰɪᴄɪᴀʟ ɴᴇᴛᴡᴏʀᴋ</b>\n\n"
+        "<blockquote>• ᴄʜᴇᴄᴋ ᴏᴜʀ ᴏꜰꜰɪᴄɪᴀʟ ᴄʜᴀɴɴᴇʟs &amp; ᴄᴏᴍᴍᴜɴɪᴛɪᴇs!</blockquote>\n\n"
         "<blockquote expandable>"
-        "▸ <b>MANHWA HUB:</b> <a href='https://t.me/MANHWAFLIXHUB'>MANHWA FLIX</a>\n"
-        "▸ <b>OFFICIAL:</b> <a href='https://t.me/INSANEAVII'>AXBI OFFICIAL</a>\n"
-        "▸ <b>OWNER:</b> <a href='https://t.me/PROAXBI'>@PROAXBI</a>"
+        "▸ <b>ᴍᴀɴʜᴡᴀ ʜᴜʙ:</b> <a href='https://t.me/MANHWAFLIXHUB'>ᴍᴀɴʜᴡᴀ ꜰʟɪx</a>\n"
+        "▸ <b>ᴏꜰꜰɪᴄɪᴀʟ:</b> <a href='https://t.me/INSANEAVII'>ᴀxʙɪ ᴏꜰꜰɪᴄɪᴀʟ</a>\n"
+        "▸ <b>ᴏᴡɴᴇʀ:</b> <a href='https://t.me/PROAXBI'>@ᴘʀᴏᴀxʙɪ</a>"
         "</blockquote>"
     )
 

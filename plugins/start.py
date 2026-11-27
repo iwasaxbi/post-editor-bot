@@ -14,6 +14,16 @@ try:
 except Exception as e:
     print(f"❌ CRITICAL IMPORT ERROR IN START.PY: {e}")
 
+
+def _btn(text: str, style: str = None, **kwargs):
+    if style:
+        try:
+            return InlineKeyboardButton(text, style=style, **kwargs)
+        except TypeError:
+            pass
+    return InlineKeyboardButton(text, **kwargs)
+
+
 async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
     try:
         pool = await client.mongodb.get_random_photos(photo_type)
@@ -30,16 +40,21 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
         client.LOGGER(__name__, client.name).warning(f"Random photo pool fetch failed for {photo_type}: {e}")
     return await client.mongodb.get_message_setting(fallback_key, default="")
 
+
 @Client.on_message(filters.command('start') & filters.private, group=-1)
 @force_sub
 async def start_command(client: Client, message: Message):
-    # 🚀 BRIDGE LOGIC: Manga Request Handler (Ye NAYA hai)
+    # 🚀 BRIDGE LOGIC: Manga Request Handler
     if message.text and "manga_" in message.text:
         try:
             batch_id = message.text.split("manga_")[1]
             batch_data = await client.mongodb.get_manga_file_data(batch_id)
             if batch_data and "file_id" in batch_data:
-                await client.send_cached_media(chat_id=message.from_user.id, file_id=batch_data["file_id"], caption=f"◈ <b>{batch_data.get('title', 'Manga')}</b> ◈\n\n➣ <i>Enjoy your read!</i>")
+                await client.send_cached_media(
+                    chat_id=message.from_user.id,
+                    file_id=batch_data["file_id"],
+                    caption=f"◈ <b>{batch_data.get('title', 'Manga')}</b> ◈\n\n➣ <i>Enjoy your read!</i>"
+                )
                 return
         except Exception as e:
             client.LOGGER(__name__, client.name).warning(f"Bridge Error: {e}")
@@ -78,7 +93,10 @@ async def start_command(client: Client, message: Message):
                 credited = await client.mongodb.add_referral(referrer_id, user_id)
                 if credited:
                     try:
-                        await client.send_message(chat_id=referrer_id, text=("<blockquote>✦ ʀᴇꜰᴇʀʀᴀʟ ʙᴏɴᴜs</blockquote>\n\nꜱᴏᴍᴇᴏɴᴇ ᴊᴏɪɴᴇᴅ ᴜsɪɴɢ ʏᴏᴜʀ ʟɪɴᴋ\n✦ +20 ᴄʀᴇᴅɪᴛs ᴀᴅᴅᴇᴅ"))
+                        await client.send_message(
+                            chat_id=referrer_id,
+                            text=("<blockquote>✦ ʀᴇꜰᴇʀʀᴀʟ ʙᴏɴᴜs</blockquote>\n\nꜱᴏᴍᴇᴏɴᴇ ᴊᴏɪɴᴇᴅ ᴜsɪɴɢ ʏᴏᴜʀ ʟɪɴᴋ\n✦ +20 ᴄʀᴇᴅɪᴛs ᴀᴅᴅᴇᴅ")
+                        )
                     except:
                         pass
         except:
@@ -106,7 +124,12 @@ async def start_command(client: Client, message: Message):
                 return await message.reply("Couldn't generate short link.")
             short_photo = await client.mongodb.get_message_setting("SHORT_PIC", default="")
             short_caption_template = await client.mongodb.get_message_setting("SHORT_MSG", default="Please complete the steps to get your link.")
-            await client.send_photo(chat_id=message.chat.id, photo=short_photo, caption=short_caption_template, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("• ᴏᴘᴇɴ ʟɪɴᴋ •", url=short_link)]]))
+            await client.send_photo(
+                chat_id=message.chat.id,
+                photo=short_photo,
+                caption=short_caption_template,
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("• ᴏᴘᴇɴ ʟɪɴᴋ •", url=short_link)]])
+            )
             return
 
         try:
@@ -218,22 +241,22 @@ async def start_command(client: Client, message: Message):
         buttons = []
         if user_id in client.admins:
             buttons.append([
-                InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="settings"),
-                InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
+                _btn("• sᴇᴛᴛɪɴɢs", callback_data="settings"),
+                _btn("• ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
             ])
 
         buttons.append([
-            InlineKeyboardButton("• ʜᴏᴡ ᴛᴏ ᴜsᴇ", callback_data="how_to_use"),
-            InlineKeyboardButton("• ᴄʜᴀɴɴᴇʟs", callback_data="channels_menu")
+            _btn("• ʜᴏᴡ ᴛᴏ ᴜsᴇ", style="primary", callback_data="how_to_use"),
+            _btn("• ᴄʜᴀɴɴᴇʟs", style="primary", callback_data="channels_menu")
         ])
         buttons.append([
-            InlineKeyboardButton("🔴 ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+            _btn("• ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
         ])
 
         start_caption = (
-            "<b>↻ FILE SHARE BOT</b>\n\n"
-            "<blockquote>◈ ʏᴏᴜʀ <b>ꜰɪʟᴇ sʜᴀʀɪɴɢ</b> ʙᴏᴛ <b>ɪs</b> ᴏɴ<b>ʟɪ</b>ɴᴇ, ᴜ<b>s</b>ᴇ ᴛʜᴇ\n"
-            "ʙᴜᴛᴛᴏɴ<b>s</b> ʙᴇ<b>ʟ</b>ᴏᴡ ᴛᴏ ᴄᴏɴᴛ<b>ɪ</b>ɴᴜᴇ..</blockquote>"
+            "<b>↻ ꜰɪʟᴇ sʜᴀʀᴇ ʙᴏᴛ</b>\n\n"
+            "<blockquote>◈ ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴛʜᴇ ꜰɪʟᴇ sʜᴀʀɪɴɢ ᴀᴜᴛᴏᴍᴀᴛɪᴏɴ ʙᴏᴛ, "
+            "ᴍᴀɴᴀɢᴇ ʏᴏᴜʀ ᴘʀᴇꜰᴇʀᴇɴᴄᴇs ꜰʀᴏᴍ ᴛʜᴇ ʙᴜᴛᴛᴏɴs ʙᴇʟᴏᴡ..</blockquote>"
         )
 
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")

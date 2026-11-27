@@ -1,19 +1,10 @@
 from pyrogram import Client, filters
 from pyrogram.types import CallbackQuery, Message, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto
+from helper.bot_api import api_btn, edit_styled_media, edit_styled_caption, edit_styled_text
 from config import MSG_EFFECT
 from pyrogram.errors.pyromod import ListenerTimeout
 import random
 import asyncio
-
-#===============================================================#
-
-def _btn(text: str, style: str = None, **kwargs):
-    if style:
-        try:
-            return InlineKeyboardButton(text, style=style, **kwargs)
-        except TypeError:
-            pass
-    return InlineKeyboardButton(text, **kwargs)
 
 #===============================================================#
 
@@ -268,23 +259,38 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
 
 #===============================================================#
 
-async def _smooth_edit(query: CallbackQuery, caption: str, buttons: list, photo: str = ""):
-    markup = InlineKeyboardMarkup(buttons)
-    try:
-        if photo and query.message.photo:
-            await query.message.edit_media(
-                media=InputMediaPhoto(media=photo, caption=caption),
-                reply_markup=markup
-            )
-        elif query.message.photo:
-            await query.message.edit_caption(caption=caption, reply_markup=markup)
-        else:
-            await query.message.edit_text(text=caption, reply_markup=markup, disable_web_page_preview=True)
-    except Exception:
+async def _smooth_edit_styled(query: CallbackQuery, caption: str, api_buttons: list, fallback_buttons: list, photo: str = ""):
+    chat_id = query.message.chat.id
+    msg_id = query.message.id
+    ok = False
+
+    if photo and query.message.photo:
+        ok = await edit_styled_media(chat_id, msg_id, photo, caption, api_buttons)
+        if not ok:
+            ok = await edit_styled_caption(chat_id, msg_id, caption, api_buttons)
+    elif query.message.photo:
+        ok = await edit_styled_caption(chat_id, msg_id, caption, api_buttons)
+    else:
+        ok = await edit_styled_text(chat_id, msg_id, caption, api_buttons)
+
+    if not ok:
+        markup = InlineKeyboardMarkup(fallback_buttons)
         try:
-            await query.message.edit_caption(caption=caption, reply_markup=markup)
+            if photo and query.message.photo:
+                await query.message.edit_media(
+                    media=InputMediaPhoto(media=photo, caption=caption),
+                    reply_markup=markup
+                )
+            elif query.message.photo:
+                await query.message.edit_caption(caption=caption, reply_markup=markup)
+            else:
+                await query.message.edit_text(text=caption, reply_markup=markup, disable_web_page_preview=True)
         except Exception:
-            await query.message.edit_text(text=caption, reply_markup=markup, disable_web_page_preview=True)
+            try:
+                await query.message.edit_caption(caption=caption, reply_markup=markup)
+            except Exception:
+                await query.message.edit_text(text=caption, reply_markup=markup, disable_web_page_preview=True)
+
     await query.answer()
 
 #===============================================================#
@@ -293,19 +299,33 @@ async def _smooth_edit(query: CallbackQuery, caption: str, buttons: list, photo:
 async def home(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
 
-    buttons = []
+    api_buttons = []
+    fallback_buttons = []
+
     if user_id in client.admins:
-        buttons.append([
-            _btn("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings"),
-            _btn("◎ ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
+        api_buttons.append([
+            api_btn("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings"),
+            api_btn("◎ ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
+        ])
+        fallback_buttons.append([
+            InlineKeyboardButton("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings"),
+            InlineKeyboardButton("◎ ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
         ])
 
-    buttons.append([
-        _btn("◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ", style="primary", callback_data="how_to_use"),
-        _btn("❖ ᴄʜᴀɴɴᴇʟs", style="primary", callback_data="channels_menu")
+    api_buttons.append([
+        api_btn("◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ", callback_data="how_to_use", style="primary"),
+        api_btn("❖ ᴄʜᴀɴɴᴇʟs", callback_data="channels_menu", style="primary")
     ])
-    buttons.append([
-        _btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+    api_buttons.append([
+        api_btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close", style="danger")
+    ])
+
+    fallback_buttons.append([
+        InlineKeyboardButton("◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ", callback_data="how_to_use"),
+        InlineKeyboardButton("❖ ᴄʜᴀɴɴᴇʟs", callback_data="channels_menu")
+    ])
+    fallback_buttons.append([
+        InlineKeyboardButton("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
     ])
 
     start_caption = (
@@ -315,20 +335,31 @@ async def home(client: Client, query: CallbackQuery):
     )
 
     home_photo = await _pick_random_photo(client, "HOME", "START_PHOTO")
-    await _smooth_edit(query, start_caption, buttons, home_photo)
+    await _smooth_edit_styled(query, start_caption, api_buttons, fallback_buttons, home_photo)
 
 #===============================================================#
 
 @Client.on_callback_query(filters.regex('^how_to_use$'))
 async def how_to_use(client: Client, query: CallbackQuery):
-    buttons = [
+    api_buttons = [
         [
-            _btn("⌘ ᴏᴡɴᴇʀ", url="https://t.me/PROAXBI"),
-            _btn("✦ sᴜᴘᴘᴏʀᴛ", url="https://t.me/INSANEAVII")
+            api_btn("⌘ ᴏᴡɴᴇʀ", url="https://t.me/PROAXBI"),
+            api_btn("✦ sᴜᴘᴘᴏʀᴛ", url="https://t.me/INSANEAVII")
         ],
         [
-            _btn("↩ ʙᴀᴄᴋ", style="primary", callback_data="home"),
-            _btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+            api_btn("‹ ʙᴀᴄᴋ", callback_data="home", style="primary"),
+            api_btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close", style="danger")
+        ]
+    ]
+
+    fallback_buttons = [
+        [
+            InlineKeyboardButton("⌘ ᴏᴡɴᴇʀ", url="https://t.me/PROAXBI"),
+            InlineKeyboardButton("✦ sᴜᴘᴘᴏʀᴛ", url="https://t.me/INSANEAVII")
+        ],
+        [
+            InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="home"),
+            InlineKeyboardButton("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
         ]
     ]
 
@@ -345,16 +376,23 @@ async def how_to_use(client: Client, query: CallbackQuery):
     )
 
     help_photo = await _pick_random_photo(client, "ABOUT", "START_PHOTO")
-    await _smooth_edit(query, caption, buttons, help_photo)
+    await _smooth_edit_styled(query, caption, api_buttons, fallback_buttons, help_photo)
 
 #===============================================================#
 
 @Client.on_callback_query(filters.regex('^channels_menu$'))
 async def channels_menu(client: Client, query: CallbackQuery):
-    buttons = [
+    api_buttons = [
         [
-            _btn("↩ ʙᴀᴄᴋ", style="primary", callback_data="home"),
-            _btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+            api_btn("‹ ʙᴀᴄᴋ", callback_data="home", style="primary"),
+            api_btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close", style="danger")
+        ]
+    ]
+
+    fallback_buttons = [
+        [
+            InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="home"),
+            InlineKeyboardButton("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
         ]
     ]
 
@@ -369,14 +407,14 @@ async def channels_menu(client: Client, query: CallbackQuery):
     )
 
     channels_photo = await _pick_random_photo(client, "HOME", "START_PHOTO")
-    await _smooth_edit(query, caption, buttons, channels_photo)
+    await _smooth_edit_styled(query, caption, api_buttons, fallback_buttons, channels_photo)
 
 #===============================================================#
 
 @Client.on_callback_query(filters.regex('^about$'))
 async def about(client: Client, query: CallbackQuery):
     buttons = [
-        [InlineKeyboardButton("↩ ʙᴀᴄᴋ", callback_data="home")],
+        [InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="home")],
         [InlineKeyboardButton("✕ ᴄʟᴏsᴇ", callback_data="close")]
     ]
 

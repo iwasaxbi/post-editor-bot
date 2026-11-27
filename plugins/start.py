@@ -1,4 +1,5 @@
 from helper.helper_func import *
+from helper.bot_api import api_btn, send_styled_photo, send_styled_message
 from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 from pyrogram.errors import FloodWait
@@ -13,15 +14,6 @@ try:
     from helper.helper_func import get_messages, force_sub, decode, batch_auto_del_notification
 except Exception as e:
     print(f"❌ CRITICAL IMPORT ERROR IN START.PY: {e}")
-
-
-def _btn(text: str, style: str = None, **kwargs):
-    if style:
-        try:
-            return InlineKeyboardButton(text, style=style, **kwargs)
-        except TypeError:
-            pass
-    return InlineKeyboardButton(text, **kwargs)
 
 
 async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
@@ -46,16 +38,6 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
 async def start_command(client: Client, message: Message):
     # 🚀 BRIDGE LOGIC: Manga Request Handler
     if message.text and "manga_" in message.text:
-        # FIX: manga_ link se aane wala user pehle save hi nahi hota tha (neeche return ho jaata tha).
-        # add_user ab upsert hai, toh existing user pe ye kuch overwrite nahi karta.
-        try:
-            await client.mongodb.add_user(
-                message.from_user.id,
-                username=message.from_user.username,
-                first_name=message.from_user.first_name
-            )
-        except Exception as e:
-            client.LOGGER(__name__, client.name).warning(f"Bridge user save error: {e}")
         try:
             batch_id = message.text.split("manga_")[1]
             batch_data = await client.mongodb.get_manga_file_data(batch_id)
@@ -88,11 +70,6 @@ async def start_command(client: Client, message: Message):
                 username=message.from_user.username,
                 first_name=message.from_user.first_name
             )
-        except Exception:
-            pass
-        # User wapas aaya (pehle block/inactive tha) -> dobara active mark karo
-        try:
-            await client.mongodb.mark_active(user_id)
         except Exception:
             pass
 
@@ -253,19 +230,33 @@ async def start_command(client: Client, message: Message):
         return
 
     else:
-        buttons = []
+        api_buttons = []
+        fallback_buttons = []
+
         if user_id in client.admins:
-            buttons.append([
-                _btn("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings"),
-                _btn("◎ ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
+            api_buttons.append([
+                api_btn("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings"),
+                api_btn("◎ ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
+            ])
+            fallback_buttons.append([
+                InlineKeyboardButton("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings"),
+                InlineKeyboardButton("◎ ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
             ])
 
-        buttons.append([
-            _btn("◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ", style="primary", callback_data="how_to_use"),
-            _btn("❖ ᴄʜᴀɴɴᴇʟs", style="primary", callback_data="channels_menu")
+        api_buttons.append([
+            api_btn("◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ", callback_data="how_to_use", style="primary"),
+            api_btn("❖ ᴄʜᴀɴɴᴇʟs", callback_data="channels_menu", style="primary")
         ])
-        buttons.append([
-            _btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+        api_buttons.append([
+            api_btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close", style="danger")
+        ])
+
+        fallback_buttons.append([
+            InlineKeyboardButton("◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ", callback_data="how_to_use"),
+            InlineKeyboardButton("❖ ᴄʜᴀɴɴᴇʟs", callback_data="channels_menu")
+        ])
+        fallback_buttons.append([
+            InlineKeyboardButton("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
         ])
 
         start_caption = (
@@ -276,18 +267,33 @@ async def start_command(client: Client, message: Message):
 
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
         if start_photo:
-            await client.send_photo(
+            sent = await send_styled_photo(
                 chat_id=message.chat.id,
                 photo=start_photo,
                 caption=start_caption,
-                message_effect_id=MSG_EFFECT,
-                reply_markup=InlineKeyboardMarkup(buttons)
+                keyboard=api_buttons,
+                message_effect_id=MSG_EFFECT
             )
+            if not sent:
+                await client.send_photo(
+                    chat_id=message.chat.id,
+                    photo=start_photo,
+                    caption=start_caption,
+                    message_effect_id=MSG_EFFECT,
+                    reply_markup=InlineKeyboardMarkup(fallback_buttons)
+                )
         else:
-            await client.send_message(
+            sent = await send_styled_message(
                 chat_id=message.chat.id,
                 text=start_caption,
-                message_effect_id=MSG_EFFECT,
-                reply_markup=InlineKeyboardMarkup(buttons)
+                keyboard=api_buttons,
+                message_effect_id=MSG_EFFECT
             )
+            if not sent:
+                await client.send_message(
+                    chat_id=message.chat.id,
+                    text=start_caption,
+                    message_effect_id=MSG_EFFECT,
+                    reply_markup=InlineKeyboardMarkup(fallback_buttons)
+                )
         return

@@ -89,6 +89,9 @@ async def _botapi_copy(client, chat_id, from_chat_id, message_id, reply_markup=N
                     return "blocked"
                 if "deactivated" in desc:
                     return "deactivated"
+                if "chat not found" in desc:
+                    # user ne bot ko kabhi start hi nahi kiya (jaise sirf channel join request bheji)
+                    return "not_started"
                 print(f"[broadcast] Bot API fallback failed for {chat_id}: {code} {desc}")
                 return "failed"
     except Exception as e:
@@ -106,7 +109,8 @@ async def user_count(client, message):
     await message.reply(
         f"**{counts['total']} Users in database**\n\n"
         f"✅ Active: `{counts['active']}`\n"
-        f"🚫 Blocked/Inactive: `{counts['inactive']}`"
+        f"🚫 Blocked/Deleted: `{counts['inactive'] - counts['not_started']}`\n"
+        f"👻 Never started bot: `{counts['not_started']}`"
     )
 
 #===============================================================#
@@ -144,6 +148,7 @@ async def send_text(client, message):
                 resume_note = ""
 
             total = successful + blocked + deleted + unsuccessful
+            not_started = 0
 
             pls_wait = await message.reply(f"<blockquote><i>{resume_note}Broadcasting Message.. This will Take Some Time</i></blockquote>")
             failed_ids = list(progress.get("failed_ids", [])) if progress else []
@@ -187,6 +192,9 @@ async def send_text(client, message):
                         elif _res == "deactivated":
                             await client.mongodb.mark_inactive(chat_id)
                             deleted += 1
+                        elif _res == "not_started":
+                            await client.mongodb.mark_inactive(chat_id, "not_started")
+                            not_started += 1
                         else:
                             unsuccessful += 1
                             failed_ids.append(chat_id)
@@ -229,6 +237,7 @@ async def send_text(client, message):
     <b>Successful :</b> <code>{successful}</code>
     <b>Blocked Users :</b> <code>{blocked}</code>
     <b>Deleted Accounts :</b> <code>{deleted}</code>
+    <b>Never Started Bot :</b> <code>{not_started}</code>
     <b>Unsuccessful :</b> <code>{unsuccessful}</code><blockquote>{retry_note}"""
             
             return await pls_wait.edit(status)
@@ -255,6 +264,7 @@ async def pin_bdcst_text(client, message):
             blocked = 0
             deleted = 0
             unsuccessful = 0
+            not_started = 0
     
             pls_wait = await message.reply("<blockquote><i>Broadcasting Message.. This will Take Some Time</i></blockquote>")
             
@@ -302,6 +312,9 @@ async def pin_bdcst_text(client, message):
                         elif _res == "deactivated":
                             await client.mongodb.mark_inactive(chat_id)
                             deleted += 1
+                        elif _res == "not_started":
+                            await client.mongodb.mark_inactive(chat_id, "not_started")
+                            not_started += 1
                         else:
                             unsuccessful += 1
                             failed_ids.append(chat_id)
@@ -337,6 +350,7 @@ async def pin_bdcst_text(client, message):
     <b>Successful :</b> <code>{successful}</code>
     <b>Blocked Users :</b> <code>{blocked}</code>
     <b>Deleted Accounts :</b> <code>{deleted}</code>
+    <b>Never Started Bot :</b> <code>{not_started}</code>
     <b>Unsuccessful :</b> <code>{unsuccessful}</code>{retry_note}"""
     
             return await pls_wait.edit(status)
@@ -380,6 +394,7 @@ async def retry_broadcast(client, message):
     blocked = 0
     deleted = 0
     unsuccessful = 0
+    not_started = 0
     still_failed_ids = []
 
     pls_wait = await message.reply(f"<blockquote><i>Retrying broadcast to {len(user_ids)} failed users..</i></blockquote>")
@@ -416,6 +431,9 @@ async def retry_broadcast(client, message):
                 elif _res == "deactivated":
                     await client.mongodb.mark_inactive(chat_id)
                     deleted += 1
+                elif _res == "not_started":
+                    await client.mongodb.mark_inactive(chat_id, "not_started")
+                    not_started += 1
                 else:
                     unsuccessful += 1
                     still_failed_ids.append(chat_id)
@@ -445,6 +463,7 @@ async def retry_broadcast(client, message):
 <b>Successful :</b> <code>{successful}</code>
 <b>Blocked Users :</b> <code>{blocked}</code>
 <b>Deleted Accounts :</b> <code>{deleted}</code>
+<b>Never Started Bot :</b> <code>{not_started}</code>
 <b>Still Unsuccessful :</b> <code>{unsuccessful}</code></blockquote>"""
 
     return await pls_wait.edit(status)

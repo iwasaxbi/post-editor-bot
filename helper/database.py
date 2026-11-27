@@ -149,17 +149,18 @@ class MongoDB:
     # ---------- SOFT-DELETE SYSTEM (users kabhi lose na ho) ----------
     # Broadcast me block/deactivated user ko DELETE karne ke bajaye sirf "inactive" mark karte hain.
     # full_userbase()/del_user() jaise purane functions waise hi hain (koi purana feature nahi tootta).
-    async def mark_inactive(self, user_id: int):
+    async def mark_inactive(self, user_id: int, reason: str = "blocked"):
+        # reason: "blocked" (default: block/deactivated) ya "not_started" (user ne bot kabhi start hi nahi kiya)
         await self.user_data.update_one(
             {'_id': user_id},
-            {'$set': {'active': False, 'inactive_since': datetime.now()}}
+            {'$set': {'active': False, 'inactive_reason': reason, 'inactive_since': datetime.now()}}
         )
 
     async def mark_active(self, user_id: int):
         # Sirf tab write hota hai jab user inactive ho (normal /start pe extra DB write nahi)
         await self.user_data.update_one(
             {'_id': user_id, 'active': False},
-            {'$set': {'active': True}, '$unset': {'inactive_since': ""}}
+            {'$set': {'active': True}, '$unset': {'inactive_since': "", 'inactive_reason': ""}}
         )
 
     async def active_userbase(self) -> list[int]:
@@ -170,7 +171,8 @@ class MongoDB:
     async def get_user_counts(self) -> dict:
         total = await self.user_data.count_documents({})
         inactive = await self.user_data.count_documents({'active': False})
-        return {'total': total, 'inactive': inactive, 'active': total - inactive}
+        not_started = await self.user_data.count_documents({'active': False, 'inactive_reason': 'not_started'})
+        return {'total': total, 'inactive': inactive, 'active': total - inactive, 'not_started': not_started}
 
     async def ban_user(self, user_id: int):
         await self.user_data.update_one({'_id': user_id}, {'$set': {'ban': True}})

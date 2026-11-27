@@ -3,6 +3,7 @@ from pyrogram.raw.types import MessageActionPinMessage
 from pyrogram.errors import FloodWait, UserIsBlocked, InputUserDeactivated, UserNotParticipant, Forbidden, PeerIdInvalid, ChatAdminRequired
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 import asyncio
+import aiohttp
 
 #===============================================================#
 
@@ -42,6 +43,58 @@ def parse_broadcast_buttons(text: str) -> InlineKeyboardMarkup | None:
             rows.append(row)
 
     return InlineKeyboardMarkup(rows) if rows else None
+
+#===============================================================#
+# BOT API FALLBACK — PEER_ID_INVALID fix
+# Pyrogram ko jab kisi user ka access_hash yaad nahi hota (Render restart ke baad session
+# file saaf ho jaati hai), tab wo PEER_ID_INVALID deta hai. Telegram ka seedha Bot API
+# (copyMessage) sirf chat_id se kaam karta hai, isliye sirf usi failure pe ye fallback lagta hai.
+# Return: "ok" | "blocked" | "deactivated" | "failed"
+#===============================================================#
+
+async def _botapi_copy(client, chat_id, from_chat_id, message_id, reply_markup=None, pin=False):
+    base = f"https://api.telegram.org/bot{client.bot_token}"
+    payload = {"chat_id": chat_id, "from_chat_id": from_chat_id, "message_id": message_id}
+    if reply_markup is not None:
+        try:
+            payload["reply_markup"] = {
+                "inline_keyboard": [
+                    [{"text": b.text, "url": b.url} for b in row]
+                    for row in reply_markup.inline_keyboard
+                ]
+            }
+        except Exception:
+            pass  # buttons convert na ho paaye toh bhi message bina buttons ke chala jaye
+    try:
+        timeout = aiohttp.ClientTimeout(total=20)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            for attempt in range(2):
+                async with session.post(f"{base}/copyMessage", json=payload) as resp:
+                    data = await resp.json()
+                if data.get("ok"):
+                    if pin:
+                        try:
+                            new_id = data["result"]["message_id"]
+                            async with session.post(f"{base}/pinChatMessage", json={"chat_id": chat_id, "message_id": new_id}) as pin_resp:
+                                await pin_resp.read()
+                        except Exception:
+                            pass  # pin best-effort hai, message already bhej diya gaya
+                    return "ok"
+                code = data.get("error_code")
+                desc = (data.get("description") or "").lower()
+                if code == 429 and attempt == 0:
+                    await asyncio.sleep(int(data.get("parameters", {}).get("retry_after", 1)) + 1)
+                    continue
+                if "blocked" in desc:
+                    return "blocked"
+                if "deactivated" in desc:
+                    return "deactivated"
+                print(f"[broadcast] Bot API fallback failed for {chat_id}: {code} {desc}")
+                return "failed"
+    except Exception as e:
+        # exception ka text print nahi karte (URL me bot token ho sakta hai) — sirf type
+        print(f"[broadcast] Bot API fallback error for {chat_id}: {type(e).__name__}")
+    return "failed"
 
 #===============================================================#
 
@@ -123,8 +176,23 @@ async def send_text(client, message):
                     # sirf unsuccessful count karke retry list me daal dete hain, taaki
                     # genuine active users galti se userbase se na hat jayen.
                     print(f"Forbidden/PeerIdInvalid/ChatAdminRequired for {chat_id}: {e}")
-                    unsuccessful += 1
-                    failed_ids.append(chat_id)
+                    if isinstance(e, PeerIdInvalid):
+                        # FALLBACK: Pyrogram peer cache khaali hai -> Bot API se bhejo
+                        _res = await _botapi_copy(client, chat_id, broadcast_msg.chat.id, broadcast_msg.id, reply_markup, pin=False)
+                        if _res == "ok":
+                            successful += 1
+                        elif _res == "blocked":
+                            await client.mongodb.mark_inactive(chat_id)
+                            blocked += 1
+                        elif _res == "deactivated":
+                            await client.mongodb.mark_inactive(chat_id)
+                            deleted += 1
+                        else:
+                            unsuccessful += 1
+                            failed_ids.append(chat_id)
+                    else:
+                        unsuccessful += 1
+                        failed_ids.append(chat_id)
                 except Exception as e:
                     print(f"Failed to send message to {chat_id}: {e}")
                     unsuccessful += 1
@@ -223,8 +291,23 @@ async def pin_bdcst_text(client, message):
                     # sirf unsuccessful count karke retry list me daal dete hain, taaki
                     # genuine active users galti se userbase se na hat jayen.
                     print(f"Forbidden/PeerIdInvalid/ChatAdminRequired for {chat_id}: {e}")
-                    unsuccessful += 1
-                    failed_ids.append(chat_id)
+                    if isinstance(e, PeerIdInvalid):
+                        # FALLBACK: Pyrogram peer cache khaali hai -> Bot API se bhejo
+                        _res = await _botapi_copy(client, chat_id, broadcast_msg.chat.id, broadcast_msg.id, reply_markup, pin=True)
+                        if _res == "ok":
+                            successful += 1
+                        elif _res == "blocked":
+                            await client.mongodb.mark_inactive(chat_id)
+                            blocked += 1
+                        elif _res == "deactivated":
+                            await client.mongodb.mark_inactive(chat_id)
+                            deleted += 1
+                        else:
+                            unsuccessful += 1
+                            failed_ids.append(chat_id)
+                    else:
+                        unsuccessful += 1
+                        failed_ids.append(chat_id)
                 except Exception as e:
                     print(f"Failed to send message to {chat_id}: {e}")
                     unsuccessful += 1
@@ -322,8 +405,23 @@ async def retry_broadcast(client, message):
             deleted += 1
         except (Forbidden, PeerIdInvalid, ChatAdminRequired) as e:
             print(f"Forbidden/PeerIdInvalid/ChatAdminRequired for {chat_id}: {e}")
-            unsuccessful += 1
-            still_failed_ids.append(chat_id)
+            if isinstance(e, PeerIdInvalid):
+                # FALLBACK: Pyrogram peer cache khaali hai -> Bot API se bhejo
+                _res = await _botapi_copy(client, chat_id, broadcast_msg.chat.id, broadcast_msg.id, reply_markup, pin=False)
+                if _res == "ok":
+                    successful += 1
+                elif _res == "blocked":
+                    await client.mongodb.mark_inactive(chat_id)
+                    blocked += 1
+                elif _res == "deactivated":
+                    await client.mongodb.mark_inactive(chat_id)
+                    deleted += 1
+                else:
+                    unsuccessful += 1
+                    still_failed_ids.append(chat_id)
+            else:
+                unsuccessful += 1
+                still_failed_ids.append(chat_id)
         except Exception as e:
             print(f"Retry failed for {chat_id}: {e}")
             unsuccessful += 1

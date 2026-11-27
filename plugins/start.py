@@ -296,4 +296,6 @@ async def start_command(client: Client, message: Message):
                     message_effect_id=MSG_EFFECT,
                     reply_markup=InlineKeyboardMarkup(fallback_buttons)
                 )
+        message.stop_propagation()        
         return
+    

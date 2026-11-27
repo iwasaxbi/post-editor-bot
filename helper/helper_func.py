@@ -7,6 +7,7 @@ from pyrogram.enums import ChatMemberStatus
 from pyrogram.errors import UserNotParticipant, Forbidden, PeerIdInvalid, ChatAdminRequired, FloodWait
 from datetime import datetime, timedelta
 from pyrogram import errors
+from helper.bot_api import api_btn, send_styled_photo, send_styled_message
 
 #===============================================================#
 
@@ -173,15 +174,6 @@ async def is_bot_admin(client, channel_id):
         return False, f"Unexpected error: {str(e)}"
 
 #===============================================================#
-# FIX (instant verification): the per-channel logic that used to run
-# sequentially inside a single `for` loop has been pulled out into its own
-# coroutine `_check_single_channel`. `check_subscription` now fires all of
-# these coroutines together with `asyncio.gather`, so N channels are checked
-# in parallel instead of one-by-one. Total wait time now equals the slowest
-# single channel check instead of the sum of all of them - this is what
-# makes the "I've joined" button feel instant even with multiple fsub
-# channels. All the original DB-update / join-request logic per channel is
-# unchanged, just moved into its own function.
 
 async def _check_single_channel(client, user_id, channel_id, channel_name, channel_link, request, timer):
     try:
@@ -261,16 +253,6 @@ def is_user_subscribed(statuses):
     ) and bool(statuses)
 
 #===============================================================#
-# FIX (no "wait a second..." placeholder): previously a placeholder message
-# was always sent immediately and then either deleted (if subscribed) or
-# edited into the channels list (if not). That extra send+delete/edit round
-# trip added visible lag to every single response, even for users who were
-# already subscribed. Now the subscription check (fast, concurrent - see
-# above) runs first with no message sent at all. If the user is already
-# subscribed, we go straight into `func` with zero extra messages - response
-# feels instant. Only if the user is NOT subscribed do we send the channels
-# list message (there was nothing to show earlier anyway, since we don't
-# know the join status until the check completes).
 
 def force_sub(func):
     async def wrapper(client: Client, message: Message):
@@ -283,13 +265,9 @@ def force_sub(func):
         if is_user_subscribed(statuses):
             return await func(client, message)
 
-        buttons = []
-        # FIX (dynamic FSUB text): previously this was a hardcoded string and
-        # never read client.messages['FSUB'], so changing the FSUB text via
-        # the settings panel had no visible effect for end users. Now it
-        # uses the admin-configured FSUB text, falling back to the original
-        # default text if nothing has been set yet (so existing bots keep
-        # showing the exact same message as before).
+        api_buttons = []
+        fallback_buttons = []
+
         default_channels_message = (
             "<blockquote>✦ ᴡᴀɪᴛ ᴀ ᴍᴏᴍᴇɴᴛ, ᴄᴜᴛɪᴇ~</blockquote>\n\n"
             "ɪ'ᴠᴇ ʙᴇᴇɴ ᴋᴇᴇᴘɪɴɢ ʏᴏᴜʀ ꜰɪʟᴇ sᴀғᴇ ᴀɴᴅ sᴏᴜɴᴅ, ʙᴜᴛ ɪ ᴄᴀɴ'ᴛ ʜᴀɴᴅ ɪᴛ ᴏᴠᴇʀ ᴊᴜsᴛ ʏᴇᴛ\n"
@@ -300,12 +278,6 @@ def force_sub(func):
             "≡ ʏᴏᴜʀ ꜰɪʟᴇ ɪs ᴏɴᴇ sᴛᴇᴘ ᴀᴡᴀʏ, ᴘʀᴏᴍɪsᴇ"
         )
         channels_message = client.messages.get('FSUB') or default_channels_message
-        # FIX ({first} placeholder not replaced): admin can type {first} in
-        # the FSUB text (as seen in the screenshot: "HEY!!, {first} ~YOU
-        # NEED TO JOIN...") expecting it to be swapped for the user's name,
-        # same as the start text does. It was previously sent as a literal
-        # string. Replace it here with the user's actual first name right
-        # before sending, so it works no matter what text the admin sets.
         channels_message = channels_message.replace("{first}", message.from_user.first_name or "there")
 
         channel_count = 0
@@ -330,12 +302,12 @@ def force_sub(func):
                     if request_status == "pending":
                         continue
                 channel_count += 1
-                buttons.append(InlineKeyboardButton(f"✦ ᴊᴏɪɴ {channel_count}", url=channel_link))
+                api_buttons.append(api_btn(f"✦ ᴊᴏɪɴ {channel_count}", url=channel_link))
+                fallback_buttons.append(InlineKeyboardButton(f"✦ ᴊᴏɪɴ {channel_count}", url=channel_link))
 
-        # Buttons ko 2-2 ki rows mein group karo (fallback 1 per row agar odd count ho)
-        rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
+        api_rows = [api_buttons[i:i + 2] for i in range(0, len(api_buttons), 2)]
+        fallback_rows = [fallback_buttons[i:i + 2] for i in range(0, len(fallback_buttons), 2)]
 
-        # I've Joined callback button — hamesha akela ek row mein, sabse neeche
         payload = ""
         try:
             from_link = (message.text or "").split(" ")
@@ -344,18 +316,38 @@ def force_sub(func):
         except Exception:
             pass
 
-        rows.append([InlineKeyboardButton("› ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ", callback_data=f"fsub_check#{payload}")])
+        api_rows.append([api_btn("↻ ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ", callback_data=f"fsub_check#{payload}", style="primary")])
+        fallback_rows.append([InlineKeyboardButton("↻ ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ", callback_data=f"fsub_check#{payload}")])
 
-        buttons_markup = InlineKeyboardMarkup(rows) if buttons else None
+        buttons_markup = InlineKeyboardMarkup(fallback_rows) if fallback_buttons else None
 
         photo = client.messages.get('FSUB_PHOTO', '')
         try:
             if photo:
-                await message.reply_photo(caption=channels_message, photo=photo, reply_markup=buttons_markup)
+                sent = False
+                if api_buttons:
+                    sent = await send_styled_photo(
+                        chat_id=message.chat.id,
+                        photo=photo,
+                        caption=channels_message,
+                        keyboard=api_rows
+                    )
+                if not sent:
+                    await message.reply_photo(caption=channels_message, photo=photo, reply_markup=buttons_markup)
             else:
-                await message.reply(channels_message, reply_markup=buttons_markup)
+                sent = False
+                if api_buttons:
+                    sent = await send_styled_message(
+                        chat_id=message.chat.id,
+                        text=channels_message,
+                        keyboard=api_rows
+                    )
+                if not sent:
+                    await message.reply(channels_message, reply_markup=buttons_markup)
         except Exception as e:
             client.LOGGER(__name__, client.name).warning(f"Error sending force sub message: {e}")
+
+        message.stop_propagation()
 
     return wrapper
 
@@ -374,41 +366,12 @@ async def handle_fsub_check(client: Client, query):
             await query.message.delete()
         except Exception:
             pass
-        # FIX v2 (permanent - pehla attempt fail ho gaya tha):
-        # Pehle humne "/start" bhejke turant .delete() kiya tha, lekin wo
-        # RACE CONDITION tha - hum message delete kar rahe the isse pehle
-        # ki Telegram ka naya-message update Pyrogram ke dispatcher tak
-        # pahunch ke start_command() ko trigger kare. Result: message
-        # delete ho gaya lekin home page kabhi bana hi nahi.
-        #
-        # Ab hum start_command() ko DIRECTLY yahin se call karte hain aur
-        # `await` karte hain - matlab Telegram ke dispatcher ka wait hi
-        # nahi karna, hum khud seedha function chala rahe hain aur uske
-        # poora hone (home page bhej dene) tak rukte hain. Uske BAAD hi
-        # trigger message delete karte hain - ab koi race nahi bachta.
-        #
-        # start_command import yahan (function ke andar) kiya hai taaki
-        # circular import na ho (plugins/start.py already
-        # helper/helper_func.py se import karta hai upar).
         try:
             if payload and payload != "check":
                 trigger_msg = await client.send_message(user_id, f"/start {payload}")
             else:
                 trigger_msg = await client.send_message(user_id, "/start")
 
-            # ROOT CAUSE FIX: client.send_message() bot ki taraf se message
-            # bhejta hai, isliye trigger_msg.from_user = BOT hota hai, us
-            # asli USER ka nahi jisne "I've joined" click kiya tha!
-            # start_command() ke andar bahut jagah message.from_user.id,
-            # .username, .first_name use hota hai (aur force_sub decorator
-            # mein bhi) - bot ka from_user use hone se ya to galat user pe
-            # kaam ho raha tha ya kisi field ke missing/None hone se crash
-            # ho raha tha ('NoneType' object has no attribute 'id').
-            #
-            # Fix: query.from_user (jo asli user hai jisne button dabaya)
-            # ko trigger_msg.from_user pe copy kar do, taaki start_command
-            # ko bilkul waisa hi message mile jaisा real /start command se
-            # milta - sahi user_id, sahi username, sahi first_name, sab.
             try:
                 trigger_msg.from_user = query.from_user
             except Exception as e:
@@ -416,16 +379,10 @@ async def handle_fsub_check(client: Client, query):
 
             try:
                 from plugins.start import start_command
-                # start_command @force_sub se wrapped hai - user ab subscribed
-                # hai (upar hi check ho chuka hai), toh force_sub turant
-                # asli function tak pahunch jayega, koi extra fsub msg nahi aayega.
                 await start_command(client, trigger_msg)
             except Exception as e:
                 client.LOGGER(__name__, client.name).warning(f"Error directly calling start_command after fsub check: {e}")
 
-            # Ab jaake delete karo - start_command poora chal chuka hai
-            # (home page bhej diya gaya hai), isliye ab "/start" text
-            # delete karna safe hai, koi race nahi.
             try:
                 await trigger_msg.delete()
             except Exception:
@@ -433,7 +390,7 @@ async def handle_fsub_check(client: Client, query):
         except Exception as e:
             client.LOGGER(__name__, client.name).warning(f"Error auto-starting after fsub check: {e}")
     else:
-      await query.answer(
+        await query.answer(
             "✦ ᴏᴏᴘs, ɴᴏᴛ ʏᴇᴛ ~ ᴊᴏɪɴ ᴀʟʟ ᴄʜᴀɴɴᴇʟs ꜰɪʀsᴛ ✧",
             show_alert=True
         )

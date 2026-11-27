@@ -49,8 +49,12 @@ def parse_broadcast_buttons(text: str) -> InlineKeyboardMarkup | None:
 async def user_count(client, message):
     if not message.from_user.id in client.admins:
         return await client.send_message(message.from_user.id, client.reply_text)
-    total_users = await client.mongodb.full_userbase()
-    await message.reply(f"**{len(total_users)} Users are using this bot currently!**")
+    counts = await client.mongodb.get_user_counts()
+    await message.reply(
+        f"**{counts['total']} Users in database**\n\n"
+        f"✅ Active: `{counts['active']}`\n"
+        f"🚫 Blocked/Inactive: `{counts['inactive']}`"
+    )
 
 #===============================================================#
 
@@ -73,7 +77,7 @@ async def send_text(client, message):
             # toh sirf bache hue users ko bhejo — poora dubara nahi.
             progress = await client.mongodb.get_broadcast_progress(src_chat_id, src_msg_id)
             if progress:
-                all_users = set(await client.mongodb.full_userbase())
+                all_users = set(await client.mongodb.active_userbase())
                 done_users = set(progress.get("done_ids", []))
                 query = list(all_users - done_users)
                 successful = progress.get("successful", 0)
@@ -82,7 +86,7 @@ async def send_text(client, message):
                 unsuccessful = progress.get("unsuccessful", 0)
                 resume_note = f"<i>Resuming previous broadcast — {len(query)} users left.</i>\n\n"
             else:
-                query = await client.mongodb.full_userbase()
+                query = await client.mongodb.active_userbase()
                 successful = blocked = deleted = unsuccessful = 0
                 resume_note = ""
 
@@ -107,10 +111,10 @@ async def send_text(client, message):
                         unsuccessful += 1
                         failed_ids.append(chat_id)
                 except UserIsBlocked:
-                    await client.mongodb.del_user(chat_id)
+                    await client.mongodb.mark_inactive(chat_id)
                     blocked += 1
                 except InputUserDeactivated:
-                    await client.mongodb.del_user(chat_id)
+                    await client.mongodb.mark_inactive(chat_id)
                     deleted += 1
                 except (Forbidden, PeerIdInvalid, ChatAdminRequired) as e:
                     # FIX: pehle yahan user ko DB se turant delete kar diya jaata tha,
@@ -174,7 +178,7 @@ async def pin_bdcst_text(client, message):
     user_id = message.from_user.id
     if user_id in admin_ids:
         if message.reply_to_message:
-            query = await client.mongodb.full_userbase()
+            query = await client.mongodb.active_userbase()
             broadcast_msg = message.reply_to_message
             buttons_text = message.text.split(None, 1)[1] if len(message.text.split(None, 1)) > 1 else ""
             reply_markup = parse_broadcast_buttons(buttons_text)
@@ -207,10 +211,10 @@ async def pin_bdcst_text(client, message):
                         unsuccessful += 1
                         failed_ids.append(chat_id)
                 except UserIsBlocked:
-                    await client.mongodb.del_user(chat_id)
+                    await client.mongodb.mark_inactive(chat_id)
                     blocked += 1
                 except InputUserDeactivated:
-                    await client.mongodb.del_user(chat_id)
+                    await client.mongodb.mark_inactive(chat_id)
                     deleted += 1
                 except (Forbidden, PeerIdInvalid, ChatAdminRequired) as e:
                     # FIX: pehle yahan user ko DB se turant delete kar diya jaata tha,
@@ -311,10 +315,10 @@ async def retry_broadcast(client, message):
                 unsuccessful += 1
                 still_failed_ids.append(chat_id)
         except UserIsBlocked:
-            await client.mongodb.del_user(chat_id)
+            await client.mongodb.mark_inactive(chat_id)
             blocked += 1
         except InputUserDeactivated:
-            await client.mongodb.del_user(chat_id)
+            await client.mongodb.mark_inactive(chat_id)
             deleted += 1
         except (Forbidden, PeerIdInvalid, ChatAdminRequired) as e:
             print(f"Forbidden/PeerIdInvalid/ChatAdminRequired for {chat_id}: {e}")

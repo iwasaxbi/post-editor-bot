@@ -106,13 +106,20 @@ class MongoDB:
         return bool(await self.user_data.find_one({'_id': user_id}, {"_id": 1}))
 
     async def add_user(self, user_id: int, ban: bool = False, username: str = None, first_name: str = None):
-        await self.user_data.insert_one({
-            '_id': user_id,
-            'ban': ban,
-            'username': username,
-            'first_name': first_name,
-            'joined_at': datetime.now()
-        })
+        # FIX: pehle insert_one tha — same user ke liye 2 jagah se ek saath save hone par
+        # DuplicateKeyError aata tha. Ab upsert + $setOnInsert: user na ho toh banta hai,
+        # already ho toh kuch overwrite nahi hota. Signature same hai (purane callers safe).
+        await self.user_data.update_one(
+            {'_id': user_id},
+            {'$setOnInsert': {
+                'ban': ban,
+                'username': username,
+                'first_name': first_name,
+                'joined_at': datetime.now(),
+                'active': True
+            }},
+            upsert=True
+        )
 
     async def update_user_info(self, user_id: int, username: str = None, first_name: str = None):
         await self.user_data.update_one(
@@ -138,6 +145,32 @@ class MongoDB:
 
     async def del_user(self, user_id: int):
         await self.user_data.delete_one({'_id': user_id})
+
+    # ---------- SOFT-DELETE SYSTEM (users kabhi lose na ho) ----------
+    # Broadcast me block/deactivated user ko DELETE karne ke bajaye sirf "inactive" mark karte hain.
+    # full_userbase()/del_user() jaise purane functions waise hi hain (koi purana feature nahi tootta).
+    async def mark_inactive(self, user_id: int):
+        await self.user_data.update_one(
+            {'_id': user_id},
+            {'$set': {'active': False, 'inactive_since': datetime.now()}}
+        )
+
+    async def mark_active(self, user_id: int):
+        # Sirf tab write hota hai jab user inactive ho (normal /start pe extra DB write nahi)
+        await self.user_data.update_one(
+            {'_id': user_id, 'active': False},
+            {'$set': {'active': True}, '$unset': {'inactive_since': ""}}
+        )
+
+    async def active_userbase(self) -> list[int]:
+        # 'active' field na ho (purane users) toh bhi active maane jaate hain
+        cursor = self.user_data.find({'active': {'$ne': False}}, {"_id": 1})
+        return [doc['_id'] async for doc in cursor]
+
+    async def get_user_counts(self) -> dict:
+        total = await self.user_data.count_documents({})
+        inactive = await self.user_data.count_documents({'active': False})
+        return {'total': total, 'inactive': inactive, 'active': total - inactive}
 
     async def ban_user(self, user_id: int):
         await self.user_data.update_one({'_id': user_id}, {'$set': {'ban': True}})

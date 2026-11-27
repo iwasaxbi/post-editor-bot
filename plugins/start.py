@@ -46,6 +46,16 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
 async def start_command(client: Client, message: Message):
     # 🚀 BRIDGE LOGIC: Manga Request Handler
     if message.text and "manga_" in message.text:
+        # FIX: manga_ link se aane wala user pehle save hi nahi hota tha (neeche return ho jaata tha).
+        # add_user ab upsert hai, toh existing user pe ye kuch overwrite nahi karta.
+        try:
+            await client.mongodb.add_user(
+                message.from_user.id,
+                username=message.from_user.username,
+                first_name=message.from_user.first_name
+            )
+        except Exception as e:
+            client.LOGGER(__name__, client.name).warning(f"Bridge user save error: {e}")
         try:
             batch_id = message.text.split("manga_")[1]
             batch_data = await client.mongodb.get_manga_file_data(batch_id)
@@ -78,6 +88,11 @@ async def start_command(client: Client, message: Message):
                 username=message.from_user.username,
                 first_name=message.from_user.first_name
             )
+        except Exception:
+            pass
+        # User wapas aaya (pehle block/inactive tha) -> dobara active mark karo
+        try:
+            await client.mongodb.mark_active(user_id)
         except Exception:
             pass
 

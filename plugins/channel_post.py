@@ -8,7 +8,7 @@ from helper.helper_func import encode
 
 #===============================================================#
 
-@Client.on_message(filters.private & ~filters.command(['start', 'shortner','users','broadcast','batch','genlink','stats', 'pbroadcast', 'db', 'adddb', 'add_db', 'removedb', 'rm_db', 'ban', 'unban', 'addpremium', 'delpremium', 'premiumusers', 'request', 'profile', 'plans', 'setqr', 'cleanupusers', 'custom_batch', 'done']))
+@Client.on_message(filters.private & ~filters.command(['start', 'shortner','users','broadcast','batch','genlink','stats', 'pbroadcast', 'db', 'adddb', 'add_db', 'removedb', 'rm_db', 'ban', 'unban', 'addpremium', 'delpremium', 'premiumusers', 'request', 'profile', 'plans', 'setqr', 'cleanupusers', 'custom_batch', 'done', 'retrybroadcast', 'resetstate', 'nbatch']))
 async def channel_post(client: Client, message: Message):
     # ✅ FIX: Agar admin edit mode mein hai, toh ye handler text ko link-generator mein nahi fasaega
     if message.from_user and message.from_user.id in _edit_states:

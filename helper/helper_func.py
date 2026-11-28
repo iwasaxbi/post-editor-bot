@@ -1,13 +1,14 @@
 import base64
 import re
 import asyncio
+import random as _random
 from pyrogram import filters, Client
 from pyrogram.types import Message, Chat, InlineKeyboardMarkup, InlineKeyboardButton
 from pyrogram.enums import ChatMemberStatus, ChatType
 from pyrogram.errors import UserNotParticipant, Forbidden, PeerIdInvalid, ChatAdminRequired, FloodWait
 from datetime import datetime, timedelta
 from pyrogram import errors
-from helper.bot_api import api_btn, send_styled_photo, send_styled_message
+from helper.bot_api import api_btn, send_styled_photo, send_styled_message, edit_styled_media, edit_styled_text
 
 #===============================================================#
 
@@ -268,6 +269,74 @@ async def delete_last_menu(client: Client, user_id: int):
 def track_menu(user_id: int, message_id):
     if message_id:
         _LAST_MENU_MSG[user_id] = message_id
+
+#===============================================================#
+
+async def send_or_edit_menu(client: Client, chat_id: int, user_id: int, photo: str, caption: str,
+                             api_keyboard: list, fallback_keyboard: list, message_effect_id=None):
+    """Edit the previously tracked menu message in place when possible (no delete+wait lag).
+    Falls back to a fresh send if there's nothing to edit or the edit fails."""
+    prev_id = _LAST_MENU_MSG.get(user_id)
+    if prev_id:
+        try:
+            if photo:
+                ok = await edit_styled_media(chat_id, prev_id, photo, caption, api_keyboard)
+                if not ok:
+                    from pyrogram.types import InputMediaPhoto
+                    await client.edit_message_media(
+                        chat_id, prev_id,
+                        InputMediaPhoto(photo, caption=caption, parse_mode="html"),
+                        reply_markup=InlineKeyboardMarkup(fallback_keyboard)
+                    )
+            else:
+                ok = await edit_styled_text(chat_id, prev_id, caption, api_keyboard)
+                if not ok:
+                    await client.edit_message_text(
+                        chat_id, prev_id, caption,
+                        reply_markup=InlineKeyboardMarkup(fallback_keyboard),
+                        disable_web_page_preview=True
+                    )
+            track_menu(user_id, prev_id)
+            return
+        except Exception:
+            pass  # message gone/too old/type mismatch — fall through to a fresh send
+
+    if photo:
+        sent = await send_styled_photo(chat_id, photo, caption, api_keyboard, message_effect_id)
+        if sent:
+            track_menu(user_id, sent.get("result", {}).get("message_id"))
+        else:
+            sent_msg = await client.send_photo(
+                chat_id=chat_id, photo=photo, caption=caption,
+                message_effect_id=message_effect_id, reply_markup=InlineKeyboardMarkup(fallback_keyboard)
+            )
+            track_menu(user_id, sent_msg.id)
+    else:
+        sent = await send_styled_message(chat_id, caption, api_keyboard, message_effect_id)
+        if sent:
+            track_menu(user_id, sent.get("result", {}).get("message_id"))
+        else:
+            sent_msg = await client.send_message(
+                chat_id=chat_id, text=caption,
+                message_effect_id=message_effect_id, reply_markup=InlineKeyboardMarkup(fallback_keyboard)
+            )
+            track_menu(user_id, sent_msg.id)
+
+#===============================================================#
+
+REACTION_POOL = ["✦", "🔥", "💯", "🎉", "⚡", "🥳", "❤️", "👍"]
+_LAST_REACTION = {}
+
+async def react_fresh(client: Client, chat_id: int, message_id: int, user_id: int):
+    """React with an emoji different from the last one used for this user. Fails silently."""
+    last = _LAST_REACTION.get(user_id)
+    choices = [r for r in REACTION_POOL if r != last] or REACTION_POOL
+    emoji = _random.choice(choices)
+    try:
+        await client.send_reaction(chat_id=chat_id, message_id=message_id, emoji=emoji)
+        _LAST_REACTION[user_id] = emoji
+    except Exception:
+        pass
 
 #===============================================================#
 

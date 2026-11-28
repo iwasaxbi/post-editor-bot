@@ -69,7 +69,7 @@ async def settings_page_2(client, query):
     reply_markup = InlineKeyboardMarkup([
         [InlineKeyboardButton('ᴘʀᴏᴛᴇᴄᴛ ᴄᴏɴᴛᴇɴᴛ', 'protect'), InlineKeyboardButton('ᴘʜᴏᴛᴏs', 'photos')],
         [InlineKeyboardButton('ᴛᴇxᴛs', 'texts'), InlineKeyboardButton('sʜᴏʀᴛɴᴇʀ', 'shortner')],
-        [InlineKeyboardButton('📤 ᴘᴏsᴛ ᴍᴀɴᴀɢᴇʀ', 'pm_main'), InlineKeyboardButton('ᴜsᴇʀs', 'users_panel')],
+        [InlineKeyboardButton('ᴜsᴇʀs', 'users_panel')],
         [InlineKeyboardButton('‹ ᴘʀᴇᴠ', 'settings'), InlineKeyboardButton('ʜᴏᴍᴇ', 'home')]
     ])
     await query.message.edit_text(msg, reply_markup=reply_markup)

@@ -477,62 +477,7 @@ class MongoDB:
             upsert=True
         )
 
-    # ============================================================
-    # POST MANAGER — CATEGORY CHANNELS
-    # (entries always store: channel_id, name — "title" kept as
-    #  an alias too so any older code reading "title" still works)
-    # ============================================================
-    async def get_category_channels(self, category: str) -> list:
-        doc = await self.settings_data.find_one({"_id": f"category_channels_{category}"})
-        return doc.get("channels", []) if doc else []
 
-    async def set_category_channels(self, category: str, channels: list):
-        await self.settings_data.update_one(
-            {"_id": f"category_channels_{category}"},
-            {"$set": {"channels": channels}},
-            upsert=True
-        )
-
-    async def add_category_channel(self, category: str, channel_id: int, name: str = ""):
-        channels = await self.get_category_channels(category)
-        if not any(str(c.get("channel_id")) == str(channel_id) for c in channels):
-            channels.append({"channel_id": channel_id, "name": name, "title": name})
-            await self.set_category_channels(category, channels)
-        return channels
-
-    async def remove_category_channel(self, category: str, channel_id: int):
-        channels = await self.get_category_channels(category)
-        channels = [c for c in channels if str(c.get("channel_id")) != str(channel_id)]
-        await self.set_category_channels(category, channels)
-        return channels
-
-    # Aliases used by post_manager_settings.py (part 1) — same behaviour,
-    # different names, kept separate so both call-sites work as written.
-    async def add_post_channel(self, category: str, channel_id: int, channel_name: str = ""):
-        return await self.add_category_channel(category, channel_id, channel_name)
-
-    async def remove_post_channel(self, category: str, channel_id: int):
-        return await self.remove_category_channel(category, channel_id)
-
-    # ============================================================
-    # POST TEMPLATES (per category: banner + caption + custom url button)
-    # Stored in a dedicated collection keyed by "category" field,
-    # matching the raw db_coll access used in pm_setbtn / pm_rmbtn.
-    # ============================================================
-    async def get_post_template(self, category: str) -> dict:
-        doc = await self.db["post_templates"].find_one({"category": category})
-        if not doc:
-            return {}
-        doc.pop("_id", None)
-        doc.pop("category", None)
-        return doc
-
-    async def set_post_template(self, category: str, banner_file_id: str = "", caption_format: str = ""):
-        await self.db["post_templates"].update_one(
-            {"category": category},
-            {"$set": {"banner_file_id": banner_file_id, "caption_format": caption_format}},
-            upsert=True
-        )
 
     # ============================================================
     # POST SETTINGS (per category toggles: notify / protected / formatting)

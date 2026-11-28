@@ -1,19 +1,14 @@
 import asyncio
 import uuid
 from pyrogram import filters, Client
-from plugins.post_manager import _edit_states
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 from pyrogram.errors import FloodWait
 from helper.helper_func import encode
 
 #===============================================================#
 
-@Client.on_message(filters.private & filters.incoming & ~filters.command(['start', 'shortner','users','broadcast','batch','genlink','stats', 'pbroadcast', 'db', 'adddb', 'add_db', 'removedb', 'rm_db', 'ban', 'unban', 'addpremium', 'delpremium', 'premiumusers', 'request', 'profile', 'plans', 'setqr', 'cleanupusers', 'custom_batch', 'done', 'retrybroadcast', 'resetstate', 'nbatch']))
+@Client.on_message(filters.private & ~filters.command(['start', 'shortner','users','broadcast','batch','genlink','stats', 'pbroadcast', 'db', 'adddb', 'add_db', 'removedb', 'rm_db', 'ban', 'unban', 'addpremium', 'delpremium', 'premiumusers', 'request', 'profile', 'plans', 'setqr', 'cleanupusers', 'custom_batch', 'done', 'retrybroadcast', 'nbatch']))
 async def channel_post(client: Client, message: Message):
-    # ✅ FIX: Agar admin edit mode mein hai, toh ye handler text ko link-generator mein nahi fasaega
-    if message.from_user and message.from_user.id in _edit_states:
-        return
-
     if not message.from_user or message.from_user.id not in client.admins:
         return await message.reply(client.reply_text or "ɪ ᴅᴏɴ'ᴛ ᴜɴᴅᴇʀsᴛᴀɴᴅ ᴛʜɪs. ᴜsᴇ /start ᴛᴏ ʙᴇɢɪɴ.")
         
@@ -33,23 +28,7 @@ async def channel_post(client: Client, message: Message):
     base64_string = await encode(string)
     link = f"https://t.me/{client.username}?start={base64_string}"
 
-    # ✅ FIXED: Dynamic checking from Database
     buttons = [[InlineKeyboardButton("🔁 Share URL", url=f'https://telegram.me/share/url?url={link}')]]
-    
-    db = getattr(client, "mongodb", None)
-    if db:
-        try:
-            # Check custom collection first
-            db_coll = db.db["post_templates"]
-            tmpl = await db_coll.find_one({"custom_button_text": {"$exists": True, "$ne": ""}})
-            if tmpl:
-                btn_text = tmpl.get("custom_button_text")
-                btn_url = tmpl.get("custom_button_url")
-                if btn_text and btn_url:
-                    buttons.append([InlineKeyboardButton(btn_text, url=btn_url)])
-        except Exception:
-            pass
-
     reply_markup = InlineKeyboardMarkup(buttons)
 
     await reply_text.edit(f"<b>Here is your link</b>\n\n{link}", reply_markup=reply_markup, disable_web_page_preview = True)
@@ -59,159 +38,8 @@ async def channel_post(client: Client, message: Message):
 
 #===============================================================#
 
-_pm_pending = {}
-DEBOUNCE_SECONDS = 3
-
-def _get_monitored_channels(client: Client) -> set:
-    monitored = set()
-    primary = getattr(client, "db", None)
-    if primary:
-        try:
-            monitored.add(int(primary))
-        except (TypeError, ValueError):
-            pass
-    primary2 = getattr(client, "primary_db_channel", None)
-    if primary2:
-        try:
-            monitored.add(int(primary2))
-        except (TypeError, ValueError):
-            pass
-    db_channels = getattr(client, "db_channels", {}) or {}
-    for channel_id_str, channel_data in db_channels.items():
-        if channel_data.get("is_active", True):
-            try:
-                monitored.add(int(channel_id_str))
-            except (TypeError, ValueError):
-                continue
-    return monitored
-
-async def _generate_batch_link(client: Client, channel_id: int, first_msg_id: int, last_msg_id: int) -> str:
-    converted_first = first_msg_id * abs(channel_id)
-    if first_msg_id == last_msg_id:
-        string = f"get-{converted_first}"
-    else:
-        converted_last = last_msg_id * abs(channel_id)
-        string = f"get-{converted_first}-{converted_last}"
-    base64_string = await encode(string)
-    return f"https://t.me/{client.username}?start={base64_string}"
-
-def _build_preview_text(batch_id: str, file_count: int, first_message: Message) -> str:
-    caption_preview = ""
-    if first_message.caption:
-        text = first_message.caption
-        caption_preview = text[:150] + ("…" if len(text) > 150 else "")
-    elif first_message.text:
-        text = first_message.text
-        caption_preview = text[:150] + ("…" if len(text) > 150 else "")
-    lines = [
-        "<blockquote>🆕 ɴᴀʏᴀ ʙᴀᴛᴄʜ ᴅᴇᴛᴇᴄᴛ ʜᴜᴀ!</blockquote>",
-        "",
-        f"📦 ꜰɪʟᴇs: <code>{file_count}</code>",
-    ]
-    if caption_preview:
-        lines.append(f"📝 ᴘʀᴇᴠɪᴇᴡ: {caption_preview}")
-    lines.append("")
-    lines.append("⬇️ ᴄᴀᴛᴇɢᴏʀʏ ᴄʜᴜɴᴏ:")
-    return "\n".join(lines)
-
-CATEGORIES = {
-    "ANIME": "ᴀɴɪᴍᴇ",
-    "MANHWA": "ᴍᴀɴʜᴡᴀ",
-    "H_MANHWA": "ʜ-ᴍᴀɴʜᴡᴀ",
-    "MOVIES": "ᴍᴏᴠɪᴇs",
-    "TVSHOWS": "ᴛᴠ sʜᴏᴡs",
-    "TECH": "ᴛᴇᴄʜ",
-    "EDITING": "ᴇᴅɪᴛɪɴɢ",
-    "CUSTOM": "ᴄᴜsᴛᴏᴍ",
-}
-
-def _build_category_buttons(batch_id: str) -> InlineKeyboardMarkup:
-    buttons = []
-    row = []
-    for key, label in CATEGORIES.items():
-        row.append(InlineKeyboardButton(label, callback_data=f"pm_cat#{batch_id}#{key}"))
-        if len(row) == 2:
-            buttons.append(row)
-            row = []
-    if row:
-        buttons.append(row)
-    buttons.append([InlineKeyboardButton("ᴄᴀɴᴄᴇʟ", callback_data=f"pm_cancel#{batch_id}")])
-    return InlineKeyboardMarkup(buttons)
-
-async def _notify_admins(client: Client, batch_id: str, first_message: Message, file_count: int):
-    admins = getattr(client, "admins", [])
-    if not admins:
-        return
-    text = _build_preview_text(batch_id, file_count, first_message)
-    markup = _build_category_buttons(batch_id)
-    for admin_id in admins:
-        try:
-            if first_message.photo or first_message.video or first_message.document:
-                await first_message.copy(chat_id=admin_id, caption=text, reply_markup=markup)
-            else:
-                await client.send_message(chat_id=admin_id, text=text, reply_markup=markup)
-        except Exception as e:
-            client.LOGGER(__name__, client.name).warning(f"[post_manager] Admin {admin_id} notify error: {e}")
-
-async def _finalize_batch(client: Client, group_key: str):
-    await asyncio.sleep(DEBOUNCE_SECONDS)
-    group = _pm_pending.pop(group_key, None)
-    if not group:
-        return
-    messages = group["messages"]
-    if not messages:
-        return
-    messages.sort(key=lambda m: m.id)
-    first_message = messages[0]
-    last_message = messages[-1]
-    channel_id = first_message.chat.id
-
-    batch_id = str(uuid.uuid4())[:8]
-    link = await _generate_batch_link(client, channel_id, first_message.id, last_message.id)
-
-    # ✅ FIX: Original text/caption + banner (agar photo hai) save karo
-    is_text_only = not (first_message.photo or first_message.video or first_message.document)
-    original_text = first_message.text or first_message.caption or ""
-    original_banner = first_message.photo.file_id if first_message.photo else ""
-
-    db = getattr(client, "mongodb", None)
-    if db:
-        await db.save_recent_batch(batch_id, {
-            "channel_id": channel_id,
-            "message_ids": [m.id for m in messages],
-            "first_msg_id": first_message.id,
-            "last_msg_id": last_message.id,
-            "file_count": len(messages),
-            "link": link,
-            "status": "pending",
-            "category": None,
-            "selected_channels": [],
-            "is_text_only": is_text_only,
-            "message_text": original_text,
-            "original_banner": original_banner,
-        })
-    await _notify_admins(client, batch_id, first_message, len(messages))
-    
-#===============================================================#
-
 @Client.on_message(filters.channel & filters.incoming)
 async def new_post(client: Client, message: Message):
-    monitored = _get_monitored_channels(client)
-    client.LOGGER(__name__, client.name).info(
-        f"[post_manager] MSG from {message.chat.id} | Monitored: {monitored}"
-    )
-    if message.chat.id in monitored:
-        media_group_id = message.media_group_id
-        if media_group_id:
-            if media_group_id not in _pm_pending:
-                _pm_pending[media_group_id] = {"messages": []}
-                asyncio.create_task(_finalize_batch(client, media_group_id))
-            _pm_pending[media_group_id]["messages"].append(message)
-        else:
-            fake_key = f"single_{message.chat.id}_{message.id}"
-            _pm_pending[fake_key] = {"messages": [message]}
-            asyncio.create_task(_finalize_batch(client, fake_key))
-
     if message.chat.id != client.db:
         return
     if client.disable_btn:
@@ -222,28 +50,7 @@ async def new_post(client: Client, message: Message):
     base64_string = await encode(string)
     link = f"https://t.me/{client.username}?start={base64_string}"
     
-    # ✅ OVERRIDE CHECK: Agar DB me custom URL button set hai toh default INLINE ko replace karega
-    buttons = []
-    custom_btn_added = False
-    
-    db = getattr(client, "mongodb", None)
-    if db:
-        try:
-            db_coll = db.db["post_templates"]
-            tmpl = await db_coll.find_one({"custom_button_text": {"$exists": True, "$ne": ""}})
-            if tmpl:
-                btn_text = tmpl.get("custom_button_text")
-                btn_url = tmpl.get("custom_button_url")
-                if btn_text and btn_url:
-                    buttons.append([InlineKeyboardButton(btn_text, url=btn_url)])
-                    custom_btn_added = True
-        except Exception:
-            pass
-
-    # Agar koi custom button nahi mila tabhi default share url button banega
-    if not custom_btn_added:
-        buttons.append([InlineKeyboardButton("Share URL", url=f'https://telegram.me/share/url?url={link}')])
-            
+    buttons = [[InlineKeyboardButton("Share URL", url=f'https://telegram.me/share/url?url={link}')]]
     reply_markup = InlineKeyboardMarkup(buttons)
     try:
         await message.edit_reply_markup(reply_markup)
@@ -298,10 +105,9 @@ async def custom_batch_done(client: Client, message: Message):
 
     await message.reply_text(f"<b>Custom batch ready ✅</b>\n\n{link}", disable_web_page_preview=True)
 
-# ✅ FIX 1: group=5 → group=-200 taaki post_manager.py ka group=-100 wala
-#    forward/link-catch-all handler chalne se PEHLE hi ye collector chal
-#    jaaye aur stop_propagation() kar de — isse dono handlers ek saath
-#    trigger hoke "link + collector" dono chalne wala bug fix ho gaya.
+# ✅ FIX 1: group=5 → group=-200 taaki ye collector baaki private-message
+#    handlers chalne se PEHLE hi chal jaaye aur stop_propagation() kar de —
+#    isse "link + collector" dono ek saath chalne wala bug fix ho gaya.
 # ✅ FIX 2: FloodWait.x → FloodWait.value (Pyrogram 2.x mein .x attribute
 #    exist nahi karta, isse AttributeError crash ho raha tha).
 @Client.on_message(filters.private & filters.incoming & ~filters.command(["custom_batch", "done", "start"]), group=-200)

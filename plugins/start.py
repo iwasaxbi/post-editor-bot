@@ -3,6 +3,7 @@ from helper.bot_api import api_btn, send_styled_photo, send_styled_message
 from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 from pyrogram.errors import FloodWait
+from pyrogram.enums import ChatAction
 import humanize
 import random
 import asyncio
@@ -11,7 +12,7 @@ from config import MSG_EFFECT, OWNER_ID
 try:
     from plugins.premium_hooks import check_and_track_usage, show_wait_timer, send_limit_nudge
     from plugins.shortner import get_short
-    from helper.helper_func import get_messages, force_sub, decode, batch_auto_del_notification, delete_last_menu, track_menu
+    from helper.helper_func import get_messages, force_sub, decode, batch_auto_del_notification, delete_last_menu, track_menu, send_or_edit_menu, react_fresh
 except Exception as e:
     print(f"❌ CRITICAL IMPORT ERROR IN START.PY: {e}")
 
@@ -53,6 +54,17 @@ async def start_command(client: Client, message: Message):
 
     client.LOGGER(__name__, client.name).info(f"🔔 /start RECEIVED from {message.from_user.id}")
     user_id = message.from_user.id
+
+    try:
+        await client.send_chat_action(chat_id=message.chat.id, action=ChatAction.TYPING)
+    except Exception:
+        pass
+    await react_fresh(client, message.chat.id, message.id, user_id)
+    try:
+        await message.delete()
+    except Exception:
+        pass
+
     present = await client.mongodb.present_user(user_id)
     if not present:
         try:
@@ -211,6 +223,11 @@ async def start_command(client: Client, message: Message):
         if info and not info.get("is_premium", True):
             await show_wait_timer(client, message.from_user.id, info["wait_seconds"], info["used"], info["limit"])
 
+        try:
+            await client.send_chat_action(chat_id=message.from_user.id, action=ChatAction.UPLOAD_DOCUMENT)
+        except Exception:
+            pass
+
         yugen_msgs = []
         for msg in messages:
             caption_template = await client.mongodb.get_message_setting("CAPTION", default="")
@@ -265,44 +282,16 @@ async def start_command(client: Client, message: Message):
             "ᴍᴀɴᴀɢᴇ ʏᴏᴜʀ ᴘʀᴇꜰᴇʀᴇɴᴄᴇs ꜰʀᴏᴍ ᴛʜᴇ ʙᴜᴛᴛᴏɴs ʙᴇʟᴏᴡ..</blockquote>"
         )
 
-        await delete_last_menu(client, user_id)
-
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
-        if start_photo:
-            sent = await send_styled_photo(
-                chat_id=message.chat.id,
-                photo=start_photo,
-                caption=start_caption,
-                keyboard=api_buttons,
-                message_effect_id=MSG_EFFECT
-            )
-            if sent:
-                track_menu(user_id, sent.get("result", {}).get("message_id"))
-            else:
-                sent_msg = await client.send_photo(
-                    chat_id=message.chat.id,
-                    photo=start_photo,
-                    caption=start_caption,
-                    message_effect_id=MSG_EFFECT,
-                    reply_markup=InlineKeyboardMarkup(fallback_buttons)
-                )
-                track_menu(user_id, sent_msg.id)
-        else:
-            sent = await send_styled_message(
-                chat_id=message.chat.id,
-                text=start_caption,
-                keyboard=api_buttons,
-                message_effect_id=MSG_EFFECT
-            )
-            if sent:
-                track_menu(user_id, sent.get("result", {}).get("message_id"))
-            else:
-                sent_msg = await client.send_message(
-                    chat_id=message.chat.id,
-                    text=start_caption,
-                    message_effect_id=MSG_EFFECT,
-                    reply_markup=InlineKeyboardMarkup(fallback_buttons)
-                )
-                track_menu(user_id, sent_msg.id)
+        await send_or_edit_menu(
+            client=client,
+            chat_id=message.chat.id,
+            user_id=user_id,
+            photo=start_photo,
+            caption=start_caption,
+            api_keyboard=api_buttons,
+            fallback_keyboard=fallback_buttons,
+            message_effect_id=MSG_EFFECT
+        )
         message.stop_propagation()        
         return

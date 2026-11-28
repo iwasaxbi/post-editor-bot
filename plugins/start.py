@@ -12,7 +12,7 @@ from config import MSG_EFFECT, OWNER_ID
 try:
     from plugins.premium_hooks import check_and_track_usage, show_wait_timer, send_limit_nudge
     from plugins.shortner import get_short
-    from helper.helper_func import get_messages, force_sub, decode, batch_auto_del_notification, delete_last_menu, track_menu, send_or_edit_menu, react_fresh
+    from helper.helper_func import get_messages, force_sub, decode, batch_auto_del_notification, delete_last_menu, track_menu, send_or_edit_menu, clear_pending_listener
 except Exception as e:
     print(f"❌ CRITICAL IMPORT ERROR IN START.PY: {e}")
 
@@ -59,7 +59,7 @@ async def start_command(client: Client, message: Message):
         await client.send_chat_action(chat_id=message.chat.id, action=ChatAction.TYPING)
     except Exception:
         pass
-    await react_fresh(client, message.chat.id, message.id, user_id)
+    await clear_pending_listener(client, user_id)
     try:
         await message.delete()
     except Exception:

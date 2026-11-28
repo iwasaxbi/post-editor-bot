@@ -254,6 +254,23 @@ def is_user_subscribed(statuses):
 
 #===============================================================#
 
+_LAST_MENU_MSG = {}
+
+async def delete_last_menu(client: Client, user_id: int):
+    """Delete the previously tracked top-level bot menu/prompt message for this user, if any."""
+    prev = _LAST_MENU_MSG.pop(user_id, None)
+    if prev:
+        try:
+            await client.delete_messages(chat_id=user_id, message_ids=prev)
+        except Exception:
+            pass
+
+def track_menu(user_id: int, message_id):
+    if message_id:
+        _LAST_MENU_MSG[user_id] = message_id
+
+#===============================================================#
+
 def force_sub(func):
     async def wrapper(client: Client, message: Message):
         if not client.fsub_dict:
@@ -321,6 +338,8 @@ def force_sub(func):
 
         buttons_markup = InlineKeyboardMarkup(fallback_rows) if fallback_buttons else None
 
+        await delete_last_menu(client, user_id)
+
         photo = client.messages.get('FSUB_PHOTO', '')
         try:
             if photo:
@@ -332,8 +351,11 @@ def force_sub(func):
                         caption=channels_message,
                         keyboard=api_rows
                     )
-                if not sent:
-                    await message.reply_photo(caption=channels_message, photo=photo, reply_markup=buttons_markup)
+                if sent:
+                    track_menu(user_id, sent.get("result", {}).get("message_id"))
+                else:
+                    sent_msg = await message.reply_photo(caption=channels_message, photo=photo, reply_markup=buttons_markup)
+                    track_menu(user_id, sent_msg.id)
             else:
                 sent = False
                 if api_buttons:
@@ -342,8 +364,11 @@ def force_sub(func):
                         text=channels_message,
                         keyboard=api_rows
                     )
-                if not sent:
-                    await message.reply(channels_message, reply_markup=buttons_markup)
+                if sent:
+                    track_menu(user_id, sent.get("result", {}).get("message_id"))
+                else:
+                    sent_msg = await message.reply(channels_message, reply_markup=buttons_markup)
+                    track_menu(user_id, sent_msg.id)
         except Exception as e:
             client.LOGGER(__name__, client.name).warning(f"Error sending force sub message: {e}")
 

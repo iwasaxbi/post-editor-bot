@@ -175,16 +175,23 @@ async def is_bot_admin(client, channel_id):
 
 #===============================================================#
 
+async def _bg_update_joined(client, user_id, channel_id, request):
+    try:
+        await client.mongodb.update_fsub_status(user_id, channel_id, "joined")
+        await client.mongodb.add_channel_user(channel_id, user_id)
+        if request and await client.mongodb.has_submitted_join_request(user_id, channel_id):
+            await client.mongodb.update_join_request_status(user_id, channel_id, "approved")
+    except Exception:
+        pass
+
+
 async def _check_single_channel(client, user_id, channel_id, channel_name, channel_link, request, timer):
     try:
         user = await client.get_chat_member(channel_id, user_id)
         actual_status = user.status
 
         if actual_status in {ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER}:
-            await client.mongodb.update_fsub_status(user_id, channel_id, "joined")
-            await client.mongodb.add_channel_user(channel_id, user_id)
-            if request and await client.mongodb.has_submitted_join_request(user_id, channel_id):
-                await client.mongodb.update_join_request_status(user_id, channel_id, "approved")
+            asyncio.create_task(_bg_update_joined(client, user_id, channel_id, request))
             return channel_id, actual_status
 
         if request:
@@ -196,26 +203,26 @@ async def _check_single_channel(client, user_id, channel_id, channel_name, chann
                     await client.mongodb.remove_join_request(user_id, channel_id)
                     return channel_id, ChatMemberStatus.BANNED
                 else:
-                    await client.mongodb.update_fsub_status(user_id, channel_id, "request_submitted")
+                    asyncio.create_task(client.mongodb.update_fsub_status(user_id, channel_id, "request_submitted"))
                     return channel_id, ChatMemberStatus.MEMBER
             else:
-                await client.mongodb.update_fsub_status(user_id, channel_id, "not_requested")
+                asyncio.create_task(client.mongodb.update_fsub_status(user_id, channel_id, "not_requested"))
                 return channel_id, ChatMemberStatus.BANNED
         else:
-            await client.mongodb.update_fsub_status(user_id, channel_id, "left")
-            await client.mongodb.remove_channel_user(channel_id, user_id)
+            asyncio.create_task(client.mongodb.update_fsub_status(user_id, channel_id, "left"))
+            asyncio.create_task(client.mongodb.remove_channel_user(channel_id, user_id))
             return channel_id, ChatMemberStatus.BANNED
 
     except UserNotParticipant:
-        await client.mongodb.update_fsub_status(user_id, channel_id, "left")
-        await client.mongodb.remove_channel_user(channel_id, user_id)
+        asyncio.create_task(client.mongodb.update_fsub_status(user_id, channel_id, "left"))
+        asyncio.create_task(client.mongodb.remove_channel_user(channel_id, user_id))
         if request:
             has_request = await client.mongodb.has_submitted_join_request(user_id, channel_id)
             if has_request:
-                await client.mongodb.update_fsub_status(user_id, channel_id, "request_submitted")
+                asyncio.create_task(client.mongodb.update_fsub_status(user_id, channel_id, "request_submitted"))
                 return channel_id, ChatMemberStatus.MEMBER
             else:
-                await client.mongodb.update_fsub_status(user_id, channel_id, "not_requested")
+                asyncio.create_task(client.mongodb.update_fsub_status(user_id, channel_id, "not_requested"))
                 return channel_id, ChatMemberStatus.BANNED
         else:
             return channel_id, ChatMemberStatus.BANNED
@@ -229,9 +236,6 @@ async def _check_single_channel(client, user_id, channel_id, channel_name, chann
 
 
 async def check_subscription(client, user_id):
-    if not await client.mongodb.present_user(user_id):
-        await client.mongodb.add_user(user_id)
-
     tasks = [
         _check_single_channel(client, user_id, channel_id, channel_name, channel_link, request, timer)
         for channel_id, (channel_name, channel_link, request, timer) in client.fsub_dict.items()
@@ -241,8 +245,7 @@ async def check_subscription(client, user_id):
         return {}
 
     results = await asyncio.gather(*tasks)
-    statuses = {channel_id: status for channel_id, status in results}
-    return statuses
+    return {channel_id: status for channel_id, status in results}
 
 #===============================================================#
 
@@ -271,12 +274,21 @@ def track_menu(user_id: int, message_id):
 
 #===============================================================#
 
+async def _safe_delete_msg(client: Client, chat_id: int, msg_id: int):
+    try:
+        await client.delete_messages(chat_id=chat_id, message_ids=msg_id)
+    except Exception:
+        pass
+
+
 async def send_or_edit_menu(client: Client, chat_id: int, user_id: int, photo: str, caption: str,
-                             api_keyboard: list, fallback_keyboard: list, message_effect_id=None):
-    """Edit the previously tracked menu message in place when possible (no delete+wait lag).
-    Falls back to a fresh send if there's nothing to edit or the edit fails."""
+                             api_keyboard: list, fallback_keyboard: list, message_effect_id=None,
+                             force_new: bool = False):
+    """Edit the previously tracked menu message in place when possible.
+    If force_new=True, sends a fresh menu immediately and deletes the old one in the background."""
     prev_id = _LAST_MENU_MSG.get(user_id)
-    if prev_id:
+
+    if prev_id and not force_new:
         try:
             if photo:
                 ok = await edit_styled_media(chat_id, prev_id, photo, caption, api_keyboard)
@@ -298,7 +310,9 @@ async def send_or_edit_menu(client: Client, chat_id: int, user_id: int, photo: s
             track_menu(user_id, prev_id)
             return
         except Exception:
-            pass  # message gone/too old/type mismatch — fall through to a fresh send
+            pass
+
+    old_id = _LAST_MENU_MSG.pop(user_id, None) if force_new else None
 
     if photo:
         sent = await send_styled_photo(chat_id, photo, caption, api_keyboard, message_effect_id)
@@ -320,6 +334,9 @@ async def send_or_edit_menu(client: Client, chat_id: int, user_id: int, photo: s
                 message_effect_id=message_effect_id, reply_markup=InlineKeyboardMarkup(fallback_keyboard)
             )
             track_menu(user_id, sent_msg.id)
+
+    if old_id:
+        asyncio.create_task(_safe_delete_msg(client, chat_id, old_id))
 
 #===============================================================#
 

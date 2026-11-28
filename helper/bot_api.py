@@ -18,18 +18,21 @@ def api_btn(text: str, callback_data: str = None, url: str = None, style: str = 
     return button
 
 
-async def _post(method: str, payload: dict) -> bool:
+async def _post(method: str, payload: dict):
+    """Returns the Bot API response dict on success (truthy, ok=True), or None on failure (falsy).
+    Kept truthy/falsy-compatible with existing `if not sent:` / `if not ok:` call sites."""
     url = f"{API_BASE}/{method}"
     try:
         async with aiohttp.ClientSession() as session:
             async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 data = await resp.json()
-                return bool(data.get("ok"))
+                return data if data.get("ok") else None
     except Exception:
-        return False
+        return None
 
 
-async def send_styled_photo(chat_id: int, photo: str, caption: str, keyboard: list, message_effect_id=None) -> bool:
+async def send_styled_photo(chat_id: int, photo: str, caption: str, keyboard: list, message_effect_id=None):
+    """Returns the sent message's API response dict (so callers can read result['message_id']), or None on failure."""
     payload = {
         "chat_id": chat_id,
         "photo": photo,
@@ -42,7 +45,8 @@ async def send_styled_photo(chat_id: int, photo: str, caption: str, keyboard: li
     return await _post("sendPhoto", payload)
 
 
-async def send_styled_message(chat_id: int, text: str, keyboard: list, message_effect_id=None) -> bool:
+async def send_styled_message(chat_id: int, text: str, keyboard: list, message_effect_id=None):
+    """Returns the sent message's API response dict (so callers can read result['message_id']), or None on failure."""
     payload = {
         "chat_id": chat_id,
         "text": text,

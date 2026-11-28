@@ -89,10 +89,11 @@ async def start_command(client: Client, message: Message):
     if is_banned:
         return await message.reply("**You have been banned from using this bot!**")
 
-    text = message.text
-    if len(text) > 7 and text.split(" ", 1)[1].startswith("ref_"):
+    payload = message.command[1].strip() if len(message.command) > 1 else ""
+
+    if payload.startswith("ref_"):
         try:
-            referrer_id = int(text.split("ref_")[1])
+            referrer_id = int(payload.split("ref_", 1)[1])
             if referrer_id != user_id and not present:
                 credited = await client.mongodb.add_referral(referrer_id, user_id)
                 if credited:
@@ -101,21 +102,19 @@ async def start_command(client: Client, message: Message):
                             chat_id=referrer_id,
                             text=("<blockquote>✦ ʀᴇꜰᴇʀʀᴀʟ ʙᴏɴᴜs</blockquote>\n\nꜱᴏᴍᴇᴏɴᴇ ᴊᴏɪɴᴇᴅ ᴜsɪɴɢ ʏᴏᴜʀ ʟɪɴᴋ\n✦ +20 ᴄʀᴇᴅɪᴛs ᴀᴅᴅᴇᴅ")
                         )
-                    except:
+                    except Exception:
                         pass
-        except:
+        except Exception:
             pass
+        payload = ""
 
-    if len(text) > 7:
-        try:
-            original_payload = text.split(" ", 1)[1]
-            base64_string = original_payload
-            is_short_link = False
-            if base64_string.startswith("yu3elk"):
-                base64_string = base64_string[6:-1]
-                is_short_link = True
-        except IndexError:
-            return await message.reply("Invalid command format.")
+    if payload:
+        original_payload = payload
+        base64_string = original_payload
+        is_short_link = False
+        if base64_string.startswith("yu3elk"):
+            base64_string = base64_string[6:-1]
+            is_short_link = True
 
         is_user_pro = await client.mongodb.is_pro(user_id)
         shortner_enabled = getattr(client, 'shortner_enabled', True)
@@ -250,7 +249,7 @@ async def start_command(client: Client, message: Message):
         api_buttons = []
         fallback_buttons = []
 
-        if user_id in client.admins:
+        if user_id in client.admins or user_id == OWNER_ID:
             api_buttons.append([
                 api_btn("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings"),
                 api_btn("◎ ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
@@ -283,15 +282,42 @@ async def start_command(client: Client, message: Message):
         )
 
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
-        await send_or_edit_menu(
-            client=client,
-            chat_id=message.chat.id,
-            user_id=user_id,
-            photo=start_photo,
-            caption=start_caption,
-            api_keyboard=api_buttons,
-            fallback_keyboard=fallback_buttons,
-            message_effect_id=MSG_EFFECT
-        )
-        message.stop_propagation()        
+        try:
+            await send_or_edit_menu(
+                client=client,
+                chat_id=message.chat.id,
+                user_id=user_id,
+                photo=start_photo,
+                caption=start_caption,
+                api_keyboard=api_buttons,
+                fallback_keyboard=fallback_buttons,
+                message_effect_id=MSG_EFFECT
+            )
+        except Exception as e:
+            client.LOGGER(__name__, client.name).error(f"send_or_edit_menu failed on /start: {e}")
+            markup = InlineKeyboardMarkup(fallback_buttons)
+            try:
+                if start_photo:
+                    sent = await client.send_photo(
+                        chat_id=message.chat.id,
+                        photo=start_photo,
+                        caption=start_caption,
+                        reply_markup=markup
+                    )
+                else:
+                    sent = await client.send_message(
+                        chat_id=message.chat.id,
+                        text=start_caption,
+                        reply_markup=markup
+                    )
+                await track_menu(client, user_id, sent.id)
+            except Exception as fallback_e:
+                client.LOGGER(__name__, client.name).error(f"Start menu fallback also failed: {fallback_e}")
+                await client.send_message(
+                    chat_id=message.chat.id,
+                    text=start_caption,
+                    reply_markup=markup
+                )
+
+        message.stop_propagation()
         return

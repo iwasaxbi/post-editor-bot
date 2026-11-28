@@ -1,7 +1,6 @@
 import base64
 import re
 import asyncio
-import random as _random
 from pyrogram import filters, Client
 from pyrogram.types import Message, Chat, InlineKeyboardMarkup, InlineKeyboardButton
 from pyrogram.enums import ChatMemberStatus, ChatType
@@ -324,17 +323,11 @@ async def send_or_edit_menu(client: Client, chat_id: int, user_id: int, photo: s
 
 #===============================================================#
 
-REACTION_POOL = ["✦", "🔥", "💯", "🎉", "⚡", "🥳", "❤️", "👍"]
-_LAST_REACTION = {}
-
-async def react_fresh(client: Client, chat_id: int, message_id: int, user_id: int):
-    """React with an emoji different from the last one used for this user. Fails silently."""
-    last = _LAST_REACTION.get(user_id)
-    choices = [r for r in REACTION_POOL if r != last] or REACTION_POOL
-    emoji = _random.choice(choices)
+async def clear_pending_listener(client: Client, user_id: int):
+    """Cancel any dangling client.ask()/client.listen() for this user (e.g. from /genlink or /batch)
+    so it can't swallow their next message — including /start — and hang indefinitely."""
     try:
-        await client.send_reaction(chat_id=chat_id, message_id=message_id, emoji=emoji)
-        _LAST_REACTION[user_id] = emoji
+        await client.stop_listening(user_id=user_id)
     except Exception:
         pass
 

@@ -283,6 +283,7 @@ async def start_command(client: Client, message: Message):
 
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
         try:
+            await delete_last_menu(client, user_id)
             await send_or_edit_menu(
                 client=client,
                 chat_id=message.chat.id,

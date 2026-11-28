@@ -280,6 +280,14 @@ def force_sub(func):
         channels_message = client.messages.get('FSUB') or default_channels_message
         channels_message = channels_message.replace("{first}", message.from_user.first_name or "there")
 
+        payload = ""
+        try:
+            from_link = (message.text or "").split(" ")
+            if len(from_link) > 1 and from_link[1]:
+                payload = from_link[1]
+        except Exception:
+            pass
+
         channel_count = 0
         for channel_id, (channel_name, channel_link, request, timer) in client.fsub_dict.items():
             status = statuses.get(channel_id, None)
@@ -302,19 +310,17 @@ def force_sub(func):
                     if request_status == "pending":
                         continue
                 channel_count += 1
-                api_buttons.append(api_btn(f"✦ ᴊᴏɪɴ {channel_count}", url=channel_link))
-                fallback_buttons.append(InlineKeyboardButton(f"✦ ᴊᴏɪɴ {channel_count}", url=channel_link))
+                if request:
+                    # Request-to-join channels: show the step notice instead of the raw invite link
+                    cb = f"fsub_link#{channel_id}#{payload}"
+                    api_buttons.append(api_btn(f"✦ ᴊᴏɪɴ {channel_count}", callback_data=cb))
+                    fallback_buttons.append(InlineKeyboardButton(f"✦ ᴊᴏɪɴ {channel_count}", callback_data=cb))
+                else:
+                    api_buttons.append(api_btn(f"✦ ᴊᴏɪɴ {channel_count}", url=channel_link))
+                    fallback_buttons.append(InlineKeyboardButton(f"✦ ᴊᴏɪɴ {channel_count}", url=channel_link))
 
         api_rows = [api_buttons[i:i + 2] for i in range(0, len(api_buttons), 2)]
         fallback_rows = [fallback_buttons[i:i + 2] for i in range(0, len(fallback_buttons), 2)]
-
-        payload = ""
-        try:
-            from_link = (message.text or "").split(" ")
-            if len(from_link) > 1 and from_link[1]:
-                payload = from_link[1]
-        except Exception:
-            pass
 
         api_rows.append([api_btn("↻ ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ", callback_data=f"fsub_check#{payload}", style="primary")])
         fallback_rows.append([InlineKeyboardButton("↻ ɪ'ᴠᴇ ᴊᴏɪɴᴇᴅ", callback_data=f"fsub_check#{payload}")])
@@ -350,6 +356,43 @@ def force_sub(func):
         message.stop_propagation()
 
     return wrapper
+
+#===============================================================#
+
+@Client.on_callback_query(filters.regex(r"^fsub_link#"))
+async def handle_fsub_link(client: Client, query):
+    """Step notice shown before handing out a request-to-join invite link."""
+    try:
+        _, channel_id_str, payload = query.data.split("#", 2)
+        channel_id = int(channel_id_str)
+    except Exception:
+        return await query.answer()
+
+    cfg = client.fsub_dict.get(channel_id)
+    if not cfg:
+        return await query.answer("✦ ᴄʜᴀɴɴᴇʟ ɴᴏ ʟᴏɴɢᴇʀ ᴀᴠᴀɪʟᴀʙʟᴇ", show_alert=True)
+
+    channel_name, channel_link, request, timer = cfg
+    if timer > 0:
+        try:
+            invite = await client.create_chat_invite_link(
+                chat_id=channel_id,
+                expire_date=datetime.now() + timedelta(minutes=timer),
+                creates_join_request=request
+            )
+            channel_link = invite.invite_link
+        except Exception as e:
+            client.LOGGER(__name__, client.name).warning(f"Error creating invite link for {channel_name}: {e}")
+
+    await query.answer()
+
+    text = "<b>ʜᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ! ᴄʟɪᴄᴋ ʙᴇʟᴏᴡ ᴛᴏ ᴘʀᴏᴄᴇᴇᴅ</b>"
+    api_buttons = [[api_btn("• ʀᴇǫᴜᴇsᴛ ᴛᴏ ᴊᴏɪɴ •", url=channel_link, style="primary")]]
+    fallback_buttons = [[InlineKeyboardButton("• ʀᴇǫᴜᴇsᴛ ᴛᴏ ᴊᴏɪɴ •", url=channel_link)]]
+
+    sent = await send_styled_message(chat_id=query.from_user.id, text=text, keyboard=api_buttons)
+    if not sent:
+        await client.send_message(chat_id=query.from_user.id, text=text, reply_markup=InlineKeyboardMarkup(fallback_buttons))
 
 #===============================================================#
 
@@ -492,18 +535,17 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
             print(f"Error deleting message {getattr(msg, 'id', 'Unknown')}: {e}")
 
     deleted_text = (
-        f"<blockquote>✦ ꜰɪʟᴇs ᴅᴇʟᴇᴛᴇᴅ</blockquote>\n"
-        f"›› ꜰɪʟᴇs ʜᴀᴠᴇ ʙᴇᴇɴ ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇᴅ."
+        f"<blockquote>›› ᴘʀᴇᴠɪᴏᴜs ᴍᴇssᴀɢᴇ ᴡᴀs ᴅᴇʟᴇᴛᴇᴅ</blockquote>\n"
+        f"ɪꜰ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ɢᴇᴛ ᴛʜᴇ ꜰɪʟᴇs ᴀɢᴀɪɴ, ᴛʜᴇɴ ᴄʟɪᴄᴋ: <b>• ɢᴇᴛ ꜰɪʟᴇs •</b>\n"
+        f"ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴇʟsᴇ ᴄʟᴏsᴇ ᴛʜɪs ᴍᴇssᴀɢᴇ."
     )
 
     try:
         if transfer_link:
-            name = "✦ ɢᴇᴛ ꜰɪʟᴇs"
-            link = f"https://t.me/{bot_username}?start={transfer_link}"
-            button = [[
-                InlineKeyboardButton(text=name, url=link),
-                InlineKeyboardButton(text="ᴄʟᴏsᴇ", callback_data="close")
-            ]]
+            button = [
+                [InlineKeyboardButton(text="• ɢᴇᴛ ꜰɪʟᴇs •", callback_data=f"getfiles#{transfer_link}")],
+                [InlineKeyboardButton(text="ᴄʟᴏsᴇ •", callback_data="close")]
+            ]
             if delivery_photo:
                 await notification_msg.edit_caption(caption=deleted_text, reply_markup=InlineKeyboardMarkup(button))
             else:

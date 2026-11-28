@@ -2,8 +2,8 @@ import base64
 import re
 import asyncio
 from pyrogram import filters, Client
-from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
-from pyrogram.enums import ChatMemberStatus
+from pyrogram.types import Message, Chat, InlineKeyboardMarkup, InlineKeyboardButton
+from pyrogram.enums import ChatMemberStatus, ChatType
 from pyrogram.errors import UserNotParticipant, Forbidden, PeerIdInvalid, ChatAdminRequired, FloodWait
 from datetime import datetime, timedelta
 from pyrogram import errors
@@ -310,14 +310,8 @@ def force_sub(func):
                     if request_status == "pending":
                         continue
                 channel_count += 1
-                if request:
-                    # Request-to-join channels: show the step notice instead of the raw invite link
-                    cb = f"fsub_link#{channel_id}#{payload}"
-                    api_buttons.append(api_btn(f"✦ ᴊᴏɪɴ {channel_count}", callback_data=cb))
-                    fallback_buttons.append(InlineKeyboardButton(f"✦ ᴊᴏɪɴ {channel_count}", callback_data=cb))
-                else:
-                    api_buttons.append(api_btn(f"✦ ᴊᴏɪɴ {channel_count}", url=channel_link))
-                    fallback_buttons.append(InlineKeyboardButton(f"✦ ᴊᴏɪɴ {channel_count}", url=channel_link))
+                api_buttons.append(api_btn(f"✦ ᴊᴏɪɴ {channel_count}", url=channel_link))
+                fallback_buttons.append(InlineKeyboardButton(f"✦ ᴊᴏɪɴ {channel_count}", url=channel_link))
 
         api_rows = [api_buttons[i:i + 2] for i in range(0, len(api_buttons), 2)]
         fallback_rows = [fallback_buttons[i:i + 2] for i in range(0, len(fallback_buttons), 2)]
@@ -356,43 +350,6 @@ def force_sub(func):
         message.stop_propagation()
 
     return wrapper
-
-#===============================================================#
-
-@Client.on_callback_query(filters.regex(r"^fsub_link#"))
-async def handle_fsub_link(client: Client, query):
-    """Step notice shown before handing out a request-to-join invite link."""
-    try:
-        _, channel_id_str, payload = query.data.split("#", 2)
-        channel_id = int(channel_id_str)
-    except Exception:
-        return await query.answer()
-
-    cfg = client.fsub_dict.get(channel_id)
-    if not cfg:
-        return await query.answer("✦ ᴄʜᴀɴɴᴇʟ ɴᴏ ʟᴏɴɢᴇʀ ᴀᴠᴀɪʟᴀʙʟᴇ", show_alert=True)
-
-    channel_name, channel_link, request, timer = cfg
-    if timer > 0:
-        try:
-            invite = await client.create_chat_invite_link(
-                chat_id=channel_id,
-                expire_date=datetime.now() + timedelta(minutes=timer),
-                creates_join_request=request
-            )
-            channel_link = invite.invite_link
-        except Exception as e:
-            client.LOGGER(__name__, client.name).warning(f"Error creating invite link for {channel_name}: {e}")
-
-    await query.answer()
-
-    text = "<b>ʜᴇʀᴇ ɪs ʏᴏᴜʀ ʟɪɴᴋ! ᴄʟɪᴄᴋ ʙᴇʟᴏᴡ ᴛᴏ ᴘʀᴏᴄᴇᴇᴅ</b>"
-    api_buttons = [[api_btn("• ʀᴇǫᴜᴇsᴛ ᴛᴏ ᴊᴏɪɴ •", url=channel_link, style="primary")]]
-    fallback_buttons = [[InlineKeyboardButton("• ʀᴇǫᴜᴇsᴛ ᴛᴏ ᴊᴏɪɴ •", url=channel_link)]]
-
-    sent = await send_styled_message(chat_id=query.from_user.id, text=text, keyboard=api_buttons)
-    if not sent:
-        await client.send_message(chat_id=query.from_user.id, text=text, reply_markup=InlineKeyboardMarkup(fallback_buttons))
 
 #===============================================================#
 
@@ -567,21 +524,20 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
 #===============================================================#
 
 async def _deliver_via_start(client: Client, user_id: int, transfer_link: str, from_user):
-    """Directly invoke start_command's deep-link delivery logic (no plain /start text)."""
-    trigger_msg = await client.send_message(user_id, f"/start {transfer_link}")
-    try:
-        trigger_msg.from_user = from_user
-    except Exception as e:
-        client.LOGGER(__name__, client.name).warning(f"Could not overwrite from_user on trigger_msg: {e}")
+    """Invoke start_command's deep-link delivery logic directly — no visible /start message is sent."""
+    fake_msg = Message(
+        client=client,
+        id=0,
+        chat=Chat(client=client, id=user_id, type=ChatType.PRIVATE),
+        from_user=from_user,
+        date=datetime.now(),
+        text=f"/start {transfer_link}"
+    )
     try:
         from plugins.start import start_command
-        await start_command(client, trigger_msg)
+        await start_command(client, fake_msg)
     except Exception as e:
         client.LOGGER(__name__, client.name).warning(f"Error directly calling start_command for get-files unlock: {e}")
-    try:
-        await trigger_msg.delete()
-    except Exception:
-        pass
 
 #===============================================================#
 
@@ -590,45 +546,5 @@ async def handle_get_files_unlock(client: Client, query):
     data = query.data.split("#", 1)
     transfer_link = data[1] if len(data) > 1 else ""
 
-    is_pro = await client.mongodb.is_pro(user_id)
-    is_admin = user_id in client.admins
-
-    if is_pro or is_admin:
-        await query.answer()
-        await _deliver_via_start(client, user_id, transfer_link, query.from_user)
-        return
-
-    credit_used = await client.mongodb.use_refer_credit(user_id)
-    if credit_used:
-        await query.answer("✦ Unlocked!", show_alert=False)
-        await _deliver_via_start(client, user_id, transfer_link, query.from_user)
-        return
-
-    await query.answer(
-        "⚡ Skip the hassle — Buy Premium for instant access, no referrals needed.",
-        show_alert=True
-    )
-
-    ref_link = f"https://t.me/{client.username}?start=ref_{user_id}"
-    text = (
-        f"<blockquote>✦ ꜰɪʟᴇs ʟᴏᴄᴋᴇᴅ</blockquote>\n"
-        f"›› ʀᴇꜰᴇʀ 1 ꜰʀɪᴇɴᴅ ᴛᴏ ᴜɴʟᴏᴄᴋ ᴛʜᴇsᴇ ꜰɪʟᴇs ᴀɢᴀɪɴ, ꜰʀᴇᴇ."
-    )
-    buttons = [
-        [InlineKeyboardButton(text="✦ Refer & Unlock", url=ref_link)],
-        [InlineKeyboardButton(text="🏠 Home", callback_data="home"), InlineKeyboardButton(text="« Back", callback_data="close")]
-    ]
-
-    try:
-        locked_photo = None
-        import random
-        pool = await client.mongodb.get_random_photos("LOCKED")
-        if pool:
-            locked_photo = random.choice(pool)
-
-        if locked_photo:
-            await client.send_photo(chat_id=user_id, photo=locked_photo, caption=text, reply_markup=InlineKeyboardMarkup(buttons))
-        else:
-            await client.send_message(chat_id=user_id, text=text, reply_markup=InlineKeyboardMarkup(buttons), disable_web_page_preview=True)
-    except Exception as e:
-        client.LOGGER(__name__, client.name).warning(f"Error sending lock message: {e}")
+    await query.answer()
+    await _deliver_via_start(client, user_id, transfer_link, query.from_user)

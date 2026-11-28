@@ -121,6 +121,7 @@ async def start_command(client: Client, message: Message):
     user_id = message.from_user.id
 
     asyncio.create_task(clear_pending_listener(client, user_id))
+    asyncio.create_task(message.delete())
 
     is_banned = await client.mongodb.is_banned(user_id)
     if is_banned:
@@ -355,7 +356,6 @@ async def start_command(client: Client, message: Message):
 
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
         try:
-            await delete_last_menu(client, user_id)
             await send_or_edit_menu(
                 client=client,
                 chat_id=message.chat.id,
@@ -364,7 +364,8 @@ async def start_command(client: Client, message: Message):
                 caption=start_caption,
                 api_keyboard=api_buttons,
                 fallback_keyboard=fallback_buttons,
-                message_effect_id=MSG_EFFECT
+               message_effect_id=MSG_EFFECT,
+                force_new=True
             )
         except Exception as e:
             client.LOGGER(__name__, client.name).error(f"send_or_edit_menu failed on /start: {e}")

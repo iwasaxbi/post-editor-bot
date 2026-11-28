@@ -571,7 +571,7 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
     except Exception as e:
         print(f"DELIVERY pool fetch failed: {e}")
 
-   del_text = (
+    del_text = (
         f"<blockquote>✦ ꜰɪʟᴇs ᴅᴇʟɪᴠᴇʀᴇᴅ</blockquote>\n"
         f"▔▔▔▔▔▔▔▔▔▔\n"
         f"›› <b>ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇ ɪɴ:</b> <a href='https://t.me/{bot_username}'>{convert_time(delay_time)}</a>\n"

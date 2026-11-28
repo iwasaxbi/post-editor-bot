@@ -542,8 +542,14 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
 
     try:
         if transfer_link:
+            cb_data = f"getfiles#{transfer_link}"
+            get_files_btn = (
+                InlineKeyboardButton(text="• ɢᴇᴛ ꜰɪʟᴇs •", callback_data=cb_data)
+                if len(cb_data.encode()) <= 64
+                else InlineKeyboardButton(text="• ɢᴇᴛ ꜰɪʟᴇs •", url=f"https://t.me/{bot_username}?start={transfer_link}")
+            )
             button = [
-                [InlineKeyboardButton(text="• ɢᴇᴛ ꜰɪʟᴇs •", callback_data=f"getfiles#{transfer_link}")],
+                [get_files_btn],
                 [InlineKeyboardButton(text="ᴄʟᴏsᴇ •", callback_data="close")]
             ]
             if delivery_photo:
@@ -560,6 +566,25 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
 
 #===============================================================#
 
+async def _deliver_via_start(client: Client, user_id: int, transfer_link: str, from_user):
+    """Directly invoke start_command's deep-link delivery logic (no plain /start text)."""
+    trigger_msg = await client.send_message(user_id, f"/start {transfer_link}")
+    try:
+        trigger_msg.from_user = from_user
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(f"Could not overwrite from_user on trigger_msg: {e}")
+    try:
+        from plugins.start import start_command
+        await start_command(client, trigger_msg)
+    except Exception as e:
+        client.LOGGER(__name__, client.name).warning(f"Error directly calling start_command for get-files unlock: {e}")
+    try:
+        await trigger_msg.delete()
+    except Exception:
+        pass
+
+#===============================================================#
+
 async def handle_get_files_unlock(client: Client, query):
     user_id = query.from_user.id
     data = query.data.split("#", 1)
@@ -570,13 +595,13 @@ async def handle_get_files_unlock(client: Client, query):
 
     if is_pro or is_admin:
         await query.answer()
-        await client.send_message(user_id, f"/start {transfer_link}")
+        await _deliver_via_start(client, user_id, transfer_link, query.from_user)
         return
 
     credit_used = await client.mongodb.use_refer_credit(user_id)
     if credit_used:
         await query.answer("✦ Unlocked!", show_alert=False)
-        await client.send_message(user_id, f"/start {transfer_link}")
+        await _deliver_via_start(client, user_id, transfer_link, query.from_user)
         return
 
     await query.answer(

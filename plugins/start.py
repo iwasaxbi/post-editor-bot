@@ -11,7 +11,7 @@ from config import MSG_EFFECT, OWNER_ID
 try:
     from plugins.premium_hooks import check_and_track_usage, show_wait_timer, send_limit_nudge
     from plugins.shortner import get_short
-    from helper.helper_func import get_messages, force_sub, decode, batch_auto_del_notification
+    from helper.helper_func import get_messages, force_sub, decode, batch_auto_del_notification, delete_last_menu, track_menu
 except Exception as e:
     print(f"❌ CRITICAL IMPORT ERROR IN START.PY: {e}")
 
@@ -265,6 +265,8 @@ async def start_command(client: Client, message: Message):
             "ᴍᴀɴᴀɢᴇ ʏᴏᴜʀ ᴘʀᴇꜰᴇʀᴇɴᴄᴇs ꜰʀᴏᴍ ᴛʜᴇ ʙᴜᴛᴛᴏɴs ʙᴇʟᴏᴡ..</blockquote>"
         )
 
+        await delete_last_menu(client, user_id)
+
         start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
         if start_photo:
             sent = await send_styled_photo(
@@ -274,14 +276,17 @@ async def start_command(client: Client, message: Message):
                 keyboard=api_buttons,
                 message_effect_id=MSG_EFFECT
             )
-            if not sent:
-                await client.send_photo(
+            if sent:
+                track_menu(user_id, sent.get("result", {}).get("message_id"))
+            else:
+                sent_msg = await client.send_photo(
                     chat_id=message.chat.id,
                     photo=start_photo,
                     caption=start_caption,
                     message_effect_id=MSG_EFFECT,
                     reply_markup=InlineKeyboardMarkup(fallback_buttons)
                 )
+                track_menu(user_id, sent_msg.id)
         else:
             sent = await send_styled_message(
                 chat_id=message.chat.id,
@@ -289,13 +294,15 @@ async def start_command(client: Client, message: Message):
                 keyboard=api_buttons,
                 message_effect_id=MSG_EFFECT
             )
-            if not sent:
-                await client.send_message(
+            if sent:
+                track_menu(user_id, sent.get("result", {}).get("message_id"))
+            else:
+                sent_msg = await client.send_message(
                     chat_id=message.chat.id,
                     text=start_caption,
                     message_effect_id=MSG_EFFECT,
                     reply_markup=InlineKeyboardMarkup(fallback_buttons)
                 )
+                track_menu(user_id, sent_msg.id)
         message.stop_propagation()        
         return
-    

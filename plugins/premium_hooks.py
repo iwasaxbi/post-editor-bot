@@ -104,9 +104,11 @@ async def show_wait_timer(client: Client, chat_id: int, wait_seconds: int, used:
     Pool empty ho to plain text fallback.
     used/limit params signature compatibility ke liye rakhe hain.
     """
-    text = (
-        "<blockquote>✦ ʏᴏᴜʀ ꜰɪʟᴇ ɪs ʀᴇᴀᴅʏ</blockquote>\n\n"
-        "✦ ᴘʀᴇᴍɪᴜᴍ ᴍᴇᴍʙᴇʀs ɢᴇᴛ ᴀᴅs-ꜰʀᴇᴇ ᴇxᴘᴇʀɪᴇɴᴄᴇ"
+   text = (
+        "<blockquote>✦ ʏᴏᴜʀ ꜰɪʟᴇs ᴀʀᴇ ʀᴇᴀᴅʏ</blockquote>\n"
+        "▔▔▔▔▔▔▔▔▔▔\n"
+        "›› <i>ᴅᴇʟɪᴠᴇʀɪɴɢ ʏᴏᴜʀ ᴄᴏɴᴛᴇɴᴛ ɪɴsᴛᴀɴᴛʟʏ..</i>\n"
+        "›› <i>ꜰᴏʀᴡᴀʀᴅ ᴛᴏ sᴀᴠᴇᴅ ᴍᴇssᴀɢᴇs ᴛᴏ ᴋᴇᴇᴘ ᴛʜᴇᴍ sᴀꜰᴇ ✧</i>"
     )
 
     photo = await _get_wait_timer_photo(client)

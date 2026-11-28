@@ -184,7 +184,6 @@ class Bot(Client):
         try:
             user_commands = [
                 BotCommand("start", "↻ sᴛᴀʀᴛ ᴛʜᴇ ʙᴏᴛ"),
-                BotCommand("plans", "✦ ᴠɪᴇᴡ ᴘʀᴇᴍɪᴜᴍ ᴘʟᴀɴs"),
             ]
             admin_commands = user_commands + [
                 BotCommand("genlink", "◈ ɢᴇɴᴇʀᴀᴛᴇ sɪɴɢʟᴇ ꜰɪʟᴇ ʟɪɴᴋ"),

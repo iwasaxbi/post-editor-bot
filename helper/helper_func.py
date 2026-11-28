@@ -7,8 +7,7 @@ from pyrogram.enums import ChatMemberStatus, ChatType
 from pyrogram.errors import UserNotParticipant, Forbidden, PeerIdInvalid, ChatAdminRequired, FloodWait
 from datetime import datetime, timedelta
 from pyrogram import errors
-from helper.bot_api import api_btn, send_styled_photo, send_styled_message, edit_styled_media, edit_styled_text
-
+from helper.bot_api import api_btn, send_styled_photo, send_styled_message, edit_styled_media, edit_styled_text, edit_styled_caption
 #===============================================================#
 
 async def encode(string):
@@ -572,10 +571,11 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
     except Exception as e:
         print(f"DELIVERY pool fetch failed: {e}")
 
-    del_text = (
+   del_text = (
         f"<blockquote>✦ ꜰɪʟᴇs ᴅᴇʟɪᴠᴇʀᴇᴅ</blockquote>\n"
-        f"›› ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇ ɪɴ: <a href='https://t.me/{bot_username}'>{convert_time(delay_time)}</a>\n"
-        f"›› ꜰᴏʀᴡᴀʀᴅ ᴛᴏ sᴀᴠᴇᴅ ᴍᴇssᴀɢᴇs ᴛᴏ ᴋᴇᴇᴘ ᴛʜᴇᴍ."
+        f"▔▔▔▔▔▔▔▔▔▔\n"
+        f"›› <b>ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇ ɪɴ:</b> <a href='https://t.me/{bot_username}'>{convert_time(delay_time)}</a>\n"
+        f"›› <i>ꜰᴏʀᴡᴀʀᴅ ᴛᴏ sᴀᴠᴇᴅ ᴍᴇssᴀɢᴇs ᴛᴏ ᴋᴇᴇᴘ ᴛʜᴇᴍ sᴀꜰᴇ</i>"
     )
 
     try:
@@ -596,27 +596,34 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
             print(f"Error deleting message {getattr(msg, 'id', 'Unknown')}: {e}")
 
     deleted_text = (
-        f"<blockquote>›› ᴘʀᴇᴠɪᴏᴜs ᴍᴇssᴀɢᴇ ᴡᴀs ᴅᴇʟᴇᴛᴇᴅ</blockquote>\n"
-        f"ɪꜰ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ɢᴇᴛ ᴛʜᴇ ꜰɪʟᴇs ᴀɢᴀɪɴ, ᴛʜᴇɴ ᴄʟɪᴄᴋ: <b>• ɢᴇᴛ ꜰɪʟᴇs •</b>\n"
-        f"ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴇʟsᴇ ᴄʟᴏsᴇ ᴛʜɪs ᴍᴇssᴀɢᴇ."
+        f"<blockquote>↻ ꜰɪʟᴇs ᴇxᴘɪʀᴇᴅ</blockquote>\n"
+        f"▔▔▔▔▔▔▔▔▔▔\n"
+        f"›› <i>ᴘʀᴇᴠɪᴏᴜs ꜰɪʟᴇs ᴡᴇʀᴇ ᴀᴜᴛᴏ-ᴅᴇʟᴇᴛᴇᴅ.</i>\n"
+        f"›› <i>ᴛᴀᴘ <b>ɢᴇᴛ ꜰɪʟᴇs</b> ʙᴇʟᴏᴡ ᴛᴏ ꜰᴇᴛᴄʜ ᴛʜᴇᴍ ᴀɢᴀɪɴ.</i>"
     )
 
     try:
         if transfer_link:
             cb_data = f"getfiles#{transfer_link}"
-            get_files_btn = (
-                InlineKeyboardButton(text="• ɢᴇᴛ ꜰɪʟᴇs •", callback_data=cb_data)
-                if len(cb_data.encode()) <= 64
-                else InlineKeyboardButton(text="• ɢᴇᴛ ꜰɪʟᴇs •", url=f"https://t.me/{bot_username}?start={transfer_link}")
-            )
-            button = [
-                [get_files_btn],
-                [InlineKeyboardButton(text="ᴄʟᴏsᴇ •", callback_data="close")]
+            use_cb = len(cb_data.encode()) <= 64
+
+            api_rows = [
+                [api_btn("◈ ɢᴇᴛ ꜰɪʟᴇs", callback_data=cb_data, style="primary") if use_cb else api_btn("◈ ɢᴇᴛ ꜰɪʟᴇs", url=f"https://t.me/{bot_username}?start={transfer_link}", style="primary")],
+                [api_btn("✕ ᴄʟᴏsᴇ", callback_data="close", style="danger")]
             ]
+            fallback_rows = [
+                [InlineKeyboardButton("◈ ɢᴇᴛ ꜰɪʟᴇs", callback_data=cb_data) if use_cb else InlineKeyboardButton("◈ ɢᴇᴛ ꜰɪʟᴇs", url=f"https://t.me/{bot_username}?start={transfer_link}")],
+                [InlineKeyboardButton("✕ ᴄʟᴏsᴇ", callback_data="close")]
+            ]
+
             if delivery_photo:
-                await notification_msg.edit_caption(caption=deleted_text, reply_markup=InlineKeyboardMarkup(button))
+                ok = await edit_styled_caption(chat_id, notification_msg.id, deleted_text, api_rows)
+                if not ok:
+                    await notification_msg.edit_caption(caption=deleted_text, reply_markup=InlineKeyboardMarkup(fallback_rows))
             else:
-                await notification_msg.edit_text(text=deleted_text, reply_markup=InlineKeyboardMarkup(button), disable_web_page_preview=True)
+                ok = await edit_styled_text(chat_id, notification_msg.id, deleted_text, api_rows)
+                if not ok:
+                    await notification_msg.edit_text(text=deleted_text, reply_markup=InlineKeyboardMarkup(fallback_rows), disable_web_page_preview=True)
         else:
             if delivery_photo:
                 await notification_msg.edit_caption(caption=deleted_text)
@@ -624,7 +631,6 @@ async def batch_auto_del_notification(bot_username, messages, delay_time, transf
                 await notification_msg.edit_text(text=deleted_text, disable_web_page_preview=True)
     except Exception as e:
         print(f"Error updating notification message: {e}")
-
 #===============================================================#
 
 async def _deliver_via_start(client: Client, user_id: int, transfer_link: str, from_user):

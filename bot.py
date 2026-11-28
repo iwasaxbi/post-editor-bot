@@ -1,10 +1,11 @@
-#(©) Codeflix_Bots
+
 
 from aiohttp import web
 from plugins import web_server
 
 from pyrogram import Client
 from pyrogram.enums import ParseMode
+from pyrogram.types import BotCommand, BotCommandScopeDefault, BotCommandScopeChat
 import sys
 from datetime import datetime
 from config import LOGGER, PORT, OWNER_ID, SHORT_URL, SHORT_API, SHORT_TUT
@@ -179,6 +180,42 @@ class Bot(Client):
             self.LOGGER(__name__, self.name).warning(f"Failed to send restart notification to owner: {e}")
         
         self.username = usr_bot_me.username
+        # Set Telegram Menu Commands (Users vs Admins)
+        try:
+            user_commands = [
+                BotCommand("start", "↻ sᴛᴀʀᴛ ᴛʜᴇ ʙᴏᴛ"),
+                BotCommand("plans", "✦ ᴠɪᴇᴡ ᴘʀᴇᴍɪᴜᴍ ᴘʟᴀɴs"),
+            ]
+            admin_commands = user_commands + [
+                BotCommand("genlink", "◈ ɢᴇɴᴇʀᴀᴛᴇ sɪɴɢʟᴇ ꜰɪʟᴇ ʟɪɴᴋ"),
+                BotCommand("batch", "◈ ɢᴇɴᴇʀᴀᴛᴇ ʙᴀᴛᴄʜ ʟɪɴᴋ"),
+                BotCommand("nbatch", "◈ ɢᴇɴᴇʀᴀᴛᴇ ɴ-ꜰɪʟᴇs ʙᴀᴛᴄʜ ʟɪɴᴋ"),
+                BotCommand("broadcast", "› ʙʀᴏᴀᴅᴄᴀsᴛ ᴍᴇssᴀɢᴇ"),
+                BotCommand("pbroadcast", "› ᴘɪɴɴᴇᴅ ʙʀᴏᴀᴅᴄᴀsᴛ"),
+                BotCommand("retrybroadcast", "↻ ʀᴇᴛʀʏ ꜰᴀɪʟᴇᴅ ʙʀᴏᴀᴅᴄᴀsᴛ"),
+                BotCommand("users", "✦ ᴛᴏᴛᴀʟ ʙᴏᴛ ᴜsᴇʀs"),
+                BotCommand("stats", "✦ sʏsᴛᴇᴍ & ʙᴏᴛ sᴛᴀᴛs"),
+                BotCommand("db", "⚙ ᴍᴀɴᴀɢᴇ ᴅʙ ᴄʜᴀɴɴᴇʟs"),
+                BotCommand("adddb", "› ᴀᴅᴅ ᴅʙ ᴄʜᴀɴɴᴇʟ"),
+                BotCommand("removedb", "› ʀᴇᴍᴏᴠᴇ ᴅʙ ᴄʜᴀɴɴᴇʟ"),
+                BotCommand("shortner", "⚙ sʜᴏʀᴛɴᴇʀ sᴇᴛᴛɪɴɢs"),
+                BotCommand("ban", "✕ ʙᴀɴ ᴜsᴇʀ"),
+                BotCommand("unban", "✓ ᴜɴʙᴀɴ ᴜsᴇʀ"),
+                BotCommand("setqr", "✦ sᴇᴛ ᴘᴀʏᴍᴇɴᴛ ǫʀ"),
+                BotCommand("addpremium", "✦ ᴀᴅᴅ ᴘʀᴇᴍɪᴜᴍ ᴜsᴇʀ"),
+                BotCommand("delpremium", "✕ ʀᴇᴍᴏᴠᴇ ᴘʀᴇᴍɪᴜᴍ ᴜsᴇʀ"),
+                BotCommand("premiumusers", "✦ ʟɪsᴛ ᴘʀᴇᴍɪᴜᴍ ᴜsᴇʀs"),
+                BotCommand("cleanupusers", "⚙ ᴄʟᴇᴀɴᴜᴘ ᴄᴏʀʀᴜᴘᴛ ᴜsᴇʀs"),
+            ]
+            await self.set_bot_commands(user_commands, scope=BotCommandScopeDefault())
+            for admin_id in self.admins:
+                try:
+                    await self.set_bot_commands(admin_commands, scope=BotCommandScopeChat(chat_id=admin_id))
+                except Exception:
+                    pass
+            self.LOGGER(__name__, self.name).info("Bot menu commands updated successfully.")
+        except Exception as e:
+            self.LOGGER(__name__, self.name).warning(f"Failed to set bot commands: {e}")
         self.LOGGER(__name__, self.name).info(f"🔍 START() CALL COMPLETED - PID: {os.getpid()}")
     async def stop(self, *args):
         await super().stop()

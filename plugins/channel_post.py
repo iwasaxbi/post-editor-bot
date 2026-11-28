@@ -7,7 +7,7 @@ from helper.helper_func import encode
 
 #===============================================================#
 
-@Client.on_message(filters.private & ~filters.command(['start', 'shortner','users','broadcast','batch','genlink','stats', 'pbroadcast', 'db', 'adddb', 'add_db', 'removedb', 'rm_db', 'ban', 'unban', 'addpremium', 'delpremium', 'premiumusers', 'request', 'profile', 'plans', 'setqr', 'cleanupusers', 'custom_batch', 'done', 'retrybroadcast', 'nbatch']))
+@Client.on_message(filters.private & filters.incoming & ~filters.command(['start', 'shortner','users','broadcast','batch','genlink','stats', 'pbroadcast', 'db', 'adddb', 'add_db', 'removedb', 'rm_db', 'ban', 'unban', 'addpremium', 'delpremium', 'premiumusers', 'request', 'profile', 'plans', 'setqr', 'cleanupusers', 'custom_batch', 'done', 'retrybroadcast', 'nbatch']))
 async def channel_post(client: Client, message: Message):
     if not message.from_user or message.from_user.id not in client.admins:
         return await message.reply(client.reply_text or "ɪ ᴅᴏɴ'ᴛ ᴜɴᴅᴇʀsᴛᴀɴᴅ ᴛʜɪs. ᴜsᴇ /start ᴛᴏ ʙᴇɢɪɴ.")

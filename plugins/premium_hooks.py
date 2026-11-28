@@ -104,7 +104,7 @@ async def show_wait_timer(client: Client, chat_id: int, wait_seconds: int, used:
     Pool empty ho to plain text fallback.
     used/limit params signature compatibility ke liye rakhe hain.
     """
-   text = (
+    text = (
         "<blockquote>✦ ʏᴏᴜʀ ꜰɪʟᴇs ᴀʀᴇ ʀᴇᴀᴅʏ</blockquote>\n"
         "▔▔▔▔▔▔▔▔▔▔\n"
         "›› <i>ᴅᴇʟɪᴠᴇʀɪɴɢ ʏᴏᴜʀ ᴄᴏɴᴛᴇɴᴛ ɪɴsᴛᴀɴᴛʟʏ..</i>\n"

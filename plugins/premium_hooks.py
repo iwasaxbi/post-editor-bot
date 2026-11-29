@@ -2,23 +2,9 @@
 ═══════════════════════════════════════════════════════════
 ✅ PREMIUM HOOK SYSTEM — plugins/premium_hooks.py
 ═══════════════════════════════════════════════════════════
-Ye file standalone hai. Iska core function `check_and_track_usage()`
-hai — jahan bhi file user ko deliver hoti hai (start.py me), wahan
-ye function call karna hai file dene SE PEHLE.
-
-Flow:
-  User file maangta hai
-        ↓
-  check_and_track_usage(client, user_id) call karo
-        ↓
-  Owner/Admin hai? → (True, {"is_premium": True}) → seedha file do
-        ↓ NO
-  Premium hai? → (True, None) → seedha file do, wait mat karo
-        ↓ NO
-  Aaj ka limit khatam ho gaya? → (False, nudge_data) → file MAT do,
-                                   nudge message bhej do
-        ↓ NO (limit baaki hai)
-  (True, wait_seconds) → wait_seconds dikhao phir file do
+Core function: `check_and_track_usage()`
+- FREE_MODE = True  → Sabke liye unlimited free access (0s wait, no daily limit)
+- FREE_MODE = False → Normal daily limit, wait timer, & premium flow active
 """
 
 from pyrogram import Client, filters
@@ -26,22 +12,27 @@ from pyrogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineK
 import asyncio
 import random
 
+# True = sabke liye unlimited free | False = daily limit & premium ON
+FREE_MODE = True
+
 
 # ════════════════════════════════════════════════
-# 🎯 CORE FUNCTION — Integration ke liye ye use hoga
+# 🎯 CORE FUNCTION — File delivery usage check
 # ════════════════════════════════════════════════
 
 async def check_and_track_usage(client: Client, user_id: int):
     """
-    File deliver karne SE PEHLE ye call karo.
+    File deliver karne SE PEHLE call hota hai.
 
-    Returns: (allowed: bool, extra: dict | int | None)
-      - Owner/Admin          → (True, {"is_premium": True})
-      - Premium user         → (True, {"is_premium": True})
-      - Free, credit use hua → (True, {"is_premium": False, "wait_seconds": 0, "used": int, "limit": int, "credit_used": True})
-      - Free, limit baaki    → (True, {"is_premium": False, "wait_seconds": int, "used": int, "limit": int})
-      - Free, limit khatam   → (False, {"used": int, "limit": int})
+    Returns: (allowed: bool, extra: dict)
+    - FREE_MODE / Owner / Admin / Premium → (True, {"is_premium": True})
+    - Free, credit use hua                → (True, {"is_premium": False, "wait_seconds": 0, ...})
+    - Free, limit baaki                   → (True, {"is_premium": False, "wait_seconds": int, ...})
+    - Free, limit khatam                  → (False, {"used": int, "limit": int})
     """
+    if FREE_MODE:
+        return True, {"is_premium": True}
+
     if user_id in client.admins:
         return True, {"is_premium": True}
 
@@ -54,7 +45,6 @@ async def check_and_track_usage(client: Client, user_id: int):
     used_before = await db.get_daily_usage(user_id)
 
     if used_before >= limit:
-        # Credit hai to use karo — wait bhi nahi, limit bhi nahi
         credit_used = await db.use_refer_credit(user_id)
         if credit_used:
             return True, {
@@ -62,7 +52,7 @@ async def check_and_track_usage(client: Client, user_id: int):
                 "wait_seconds": 0,
                 "used": used_before,
                 "limit": limit,
-                "credit_used": True
+                "credit_used": True,
             }
         return False, {"used": used_before, "limit": limit}
 
@@ -74,19 +64,16 @@ async def check_and_track_usage(client: Client, user_id: int):
         "wait_seconds": wait_seconds,
         "used": new_count,
         "limit": limit,
-        "credit_used": False
+        "credit_used": False,
     }
 
-   
+
 # ════════════════════════════════════════════════
 # 🎲 WAIT_TIMER RANDOM PHOTO HELPER
 # ════════════════════════════════════════════════
 
 async def _get_wait_timer_photo(client: Client) -> str | None:
-    """
-    WAIT_TIMER pool se ek random photo file_id/url uthao.
-    Pool empty ho to None return karega (caller fallback text-only chalega).
-    """
+    """WAIT_TIMER pool se ek random photo file_id/url uthao."""
     try:
         pool = await client.mongodb.get_random_photos("WAIT_TIMER")
     except Exception:
@@ -97,13 +84,7 @@ async def _get_wait_timer_photo(client: Client) -> str | None:
 
 
 async def show_wait_timer(client: Client, chat_id: int, wait_seconds: int, used: int, limit: int):
-    """
-    Free user ko file milne se pehle countdown dikhata hai.
-    Minimal, Kafka-bot-style small-caps text — no progress bar, no clutter.
-    Ab ek random anime image (WAIT_TIMER pool se) ke saath bhejta hai.
-    Pool empty ho to plain text fallback.
-    used/limit params signature compatibility ke liye rakhe hain.
-    """
+    """Clean, ads-free file-ready banner with random WAIT_TIMER photo."""
     text = (
         "<blockquote>✦ ʏᴏᴜʀ ꜰɪʟᴇs ᴀʀᴇ ʀᴇᴀᴅʏ</blockquote>\n"
         "▔▔▔▔▔▔▔▔▔▔\n"
@@ -124,14 +105,11 @@ async def show_wait_timer(client: Client, chat_id: int, wait_seconds: int, used:
 
 
 # ════════════════════════════════════════════════
-# 🔥 SMART NUDGE — limit hit hone par
+# 🔥 SMART NUDGE — Daily limit hit hone par
 # ════════════════════════════════════════════════
 
 async def send_limit_nudge(client: Client, chat_id: int, used: int, limit: int):
-    """
-    Jab free user ka daily limit khatam ho jaye, ye message bhejo.
-    File deliver MAT karna is case me.
-    """
+    """Jab free user ka daily limit khatam ho jaye (jab FREE_MODE = False ho)."""
     text = (
         "<blockquote>✦ ʏᴏᴜ'ᴠᴇ ᴜɴʟᴏᴄᴋᴇᴅ ᴀʟʟ ꜰʀᴇᴇ ꜰɪʟᴇs ꜰᴏʀ ᴛᴏᴅᴀʏ\n"
         "ᴄᴏᴍᴇ ʙᴀᴄᴋ ᴛᴏᴍᴏʀʀᴏᴡ ꜰᴏʀ ᴍᴏʀᴇ</blockquote>\n\n"
@@ -169,7 +147,7 @@ async def _build_comparison_text(client: Client) -> str:
         "<code>"
         f"             ꜰʀᴇᴇ      ᴘʀᴇᴍɪᴜᴍ\n"
         f"ꜰɪʟᴇs/ᴅᴀʏ    {str(limit):<10}∞\n"
-        f"ᴡᴀɪᴛ         {str(wait)+'s':<10}0s\n"
+        f"ᴡᴀɪᴛ         {str(wait) + 's':<10}0s\n"
         "ꜰ-ꜱᴜʙ        ᴀʟʟ       1 ᴄʜᴀɴɴᴇʟ\n"
         "sɪᴢᴇ         2ɢʙ       ᴜɴʟɪᴍɪᴛᴇᴅ\n"
         "ᴀᴅs          ʏᴇs       ɴᴏɴᴇ"
@@ -254,10 +232,10 @@ async def on_close_callback(client: Client, cq: CallbackQuery):
 # ════════════════════════════════════════════════
 
 PLAN_DETAILS = {
-    "bronze": {"name": "ʙʀᴏɴᴢᴇ", "price": 29, "days": 7},
-    "silver": {"name": "sɪʟᴠᴇʀ", "price": 79, "days": 30},
-    "gold":   {"name": "ɢᴏʟᴅ",   "price": 199, "days": 90},
-    "diamond":{"name": "ᴅɪᴀᴍᴏɴᴅ","price": 349, "days": 180},
+    "bronze":  {"name": "ʙʀᴏɴᴢᴇ",  "price": 29,  "days": 7},
+    "silver":  {"name": "sɪʟᴠᴇʀ",  "price": 79,  "days": 30},
+    "gold":    {"name": "ɢᴏʟᴅ",    "price": 199, "days": 90},
+    "diamond": {"name": "ᴅɪᴀᴍᴏɴᴅ", "price": 349, "days": 180},
 }
 
 QR_FILE_ID = ""  # /setqr command se set karo
@@ -352,10 +330,7 @@ async def on_buy_plan(client: Client, cq: CallbackQuery):
 
 @Client.on_message(filters.private & filters.command("setqr") & filters.reply)
 async def set_payment_qr(client: Client, message: Message):
-    """
-    Admin QR image ko reply karke /setqr bheje — uska file_id DB me save ho jata hai.
-    Sirf admins use kar sakte hain.
-    """
+    """Admin QR image ko reply karke /setqr bheje — file_id DB me save ho jata hai."""
     if message.from_user.id not in client.admins:
         return
 

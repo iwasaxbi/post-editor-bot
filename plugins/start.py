@@ -127,7 +127,7 @@ async def start_command(client: Client, message: Message):
     if is_banned:
         return await message.reply("**You have been banned from using this bot!**")
 
-parts = message.command if message.command else (message.text.split(maxsplit=1) if message.text else [])
+    parts = message.command if message.command else (message.text.split(maxsplit=1) if message.text else [])
     payload = parts[1].strip() if len(parts) > 1 else ""    referrer_id = None
 
     if payload.startswith("ref_"):

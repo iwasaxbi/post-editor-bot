@@ -14,17 +14,22 @@ from helper.helper_func import (
     clear_pending_listener,
 )
 
-# 2-minute RAM cache for start/menu photos
+# RAM cache for random photo pools (invalidated immediately on settings edit)
 _PHOTO_CACHE = {}
 _PHOTO_CACHE_TTL = 120
 
 _DEFAULT_START_CAPTION = (
-    "<b>›› ʜᴇʏ {first}</b>\n\n"
-    "<blockquote>"
+    "<blockquote>✦ ʜᴇʏ {username}</blockquote>\n\n"
     "◈ ᴇᴅɪᴛ ᴀɴʏ ᴄʜᴀɴɴᴇʟ ᴘᴏsᴛ — ᴛᴇxᴛ, ᴄᴀᴘᴛɪᴏɴ, ʙᴀɴɴᴇʀ &amp; ɪɴʟɪɴᴇ ʙᴜᴛᴛᴏɴs.\n"
-    "› sᴇɴᴅ /edit ᴛᴏ ɢᴇᴛ sᴛᴀʀᴛᴇᴅ."
-    "</blockquote>"
+    "› ꜰᴏʀᴡᴀʀᴅ ᴀ ᴄʜᴀɴɴᴇʟ ᴘᴏsᴛ ᴏʀ sᴇɴᴅ /edit ᴛᴏ ɢᴇᴛ sᴛᴀʀᴛᴇᴅ."
 )
+
+
+def invalidate_photo_cache(photo_type: str | None = None):
+    if photo_type:
+        _PHOTO_CACHE.pop(photo_type, None)
+    else:
+        _PHOTO_CACHE.clear()
 
 
 async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
@@ -40,18 +45,8 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
                 f"Random photo pool fetch failed for {photo_type}: {e}"
             )
 
-        fallback = ""
-        if not pool:
-            try:
-                fallback = await client.mongodb.get_message_setting(fallback_key, default="")
-            except Exception:
-                fallback = ""
-            if not fallback:
-                fallback = client.messages.get(fallback_key) or MESSAGES.get(fallback_key, "")
-
         entry = {
             "pool": list(pool),
-            "fallback": fallback,
             "last": entry["last"] if entry else None,
             "ts": now,
         }
@@ -64,22 +59,16 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
         entry["last"] = chosen
         return chosen
 
-    return entry["fallback"]
+    # Read single fallback directly from RAM (synced with MongoDB at startup & on edit)
+    return client.messages.get(fallback_key) or MESSAGES.get(fallback_key, "")
 
 
-async def _get_start_caption(client: Client, user) -> str:
-    template = ""
-    try:
-        template = await client.mongodb.get_message_setting("START", default="")
-    except Exception:
-        template = ""
-
-    if not template:
-        template = client.messages.get("START") or MESSAGES.get("START") or _DEFAULT_START_CAPTION
+def _get_start_caption(client: Client, user) -> str:
+    template = client.messages.get("START") or MESSAGES.get("START") or _DEFAULT_START_CAPTION
 
     first_name = user.first_name or "there"
     last_name = user.last_name or ""
-    username = f"@{user.username}" if user.username else ""
+    username = f"@{user.username}" if user.username else first_name
 
     return (
         template
@@ -138,14 +127,8 @@ async def start_command(client: Client, message: Message):
     fallback_buttons = []
 
     if user_id in client.admins or user_id == OWNER_ID:
-        api_buttons.append([
-            api_btn("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings"),
-            api_btn("◎ ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu"),
-        ])
-        fallback_buttons.append([
-            InlineKeyboardButton("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings"),
-            InlineKeyboardButton("◎ ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu"),
-        ])
+        api_buttons.append([api_btn("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings")])
+        fallback_buttons.append([InlineKeyboardButton("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings")])
 
     api_buttons.append([
         api_btn("◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ", callback_data="how_to_use", style="primary"),
@@ -163,7 +146,7 @@ async def start_command(client: Client, message: Message):
         InlineKeyboardButton("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close"),
     ])
 
-    start_caption = await _get_start_caption(client, user)
+    start_caption = _get_start_caption(client, user)
     start_photo = await _pick_random_photo(client, "START", "START_PHOTO")
 
     try:

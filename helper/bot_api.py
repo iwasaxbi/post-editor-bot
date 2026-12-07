@@ -95,3 +95,72 @@ async def edit_styled_text(chat_id: int, message_id: int, text: str, keyboard: l
         "reply_markup": {"inline_keyboard": keyboard},
     }
     return await _post("editMessageText", payload)
+
+async def _post_detailed(method: str, payload: dict) -> tuple[bool, dict | None, str]:
+    """Returns (ok, result_dict, error_description) without breaking existing _post()."""
+    url = f"{API_BASE}/{method}"
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                data = await resp.json()
+                if data.get("ok"):
+                    return True, data.get("result"), ""
+                return False, None, data.get("description", "Unknown Telegram API error")
+    except Exception as e:
+        return False, None, str(e)
+
+
+async def edit_channel_reply_markup(chat_id: int | str, message_id: int, keyboard: list) -> tuple[bool, str]:
+    payload = {
+        "chat_id": chat_id,
+        "message_id": message_id,
+        "reply_markup": {"inline_keyboard": keyboard},
+    }
+    ok, _, err = await _post_detailed("editMessageReplyMarkup", payload)
+    return ok, err
+
+
+async def edit_channel_text(chat_id: int | str, message_id: int, text: str, keyboard: list | None = None) -> tuple[bool, str]:
+    payload = {
+        "chat_id": chat_id,
+        "message_id": message_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "link_preview_options": {"is_disabled": True},
+    }
+    if keyboard is not None:
+        payload["reply_markup"] = {"inline_keyboard": keyboard}
+    ok, _, err = await _post_detailed("editMessageText", payload)
+    return ok, err
+
+
+async def edit_channel_caption(chat_id: int | str, message_id: int, caption: str, keyboard: list | None = None) -> tuple[bool, str]:
+    payload = {
+        "chat_id": chat_id,
+        "message_id": message_id,
+        "caption": caption,
+        "parse_mode": "HTML",
+    }
+    if keyboard is not None:
+        payload["reply_markup"] = {"inline_keyboard": keyboard}
+    ok, _, err = await _post_detailed("editMessageCaption", payload)
+    return ok, err
+
+
+async def edit_channel_media(chat_id: int | str, message_id: int, photo: str, caption: str | None = None, keyboard: list | None = None) -> tuple[bool, str]:
+    media = {
+        "type": "photo",
+        "media": photo,
+        "parse_mode": "HTML",
+    }
+    if caption is not None:
+        media["caption"] = caption
+    payload = {
+        "chat_id": chat_id,
+        "message_id": message_id,
+        "media": media,
+    }
+    if keyboard is not None:
+        payload["reply_markup"] = {"inline_keyboard": keyboard}
+    ok, _, err = await _post_detailed("editMessageMedia", payload)
+    return ok, err

@@ -4,6 +4,12 @@ import os
 
 routes = web.RouteTableDef()
 
+
+@routes.get("/health", allow_head=True)
+async def health_route_handler(request):
+    return web.json_response({"status": "ok"}, status=200)
+
+
 @routes.get("/", allow_head=True)
 async def root_route_handler(request):
     readme_path = os.path.join(os.path.dirname(__file__), "README.md")
@@ -38,7 +44,7 @@ async def root_route_handler(request):
                 border-radius: 8px;
                 font-size: 14px;
                 line-height: 1.5;
-                white-space: pre; /* Important: prevents weird wrapping */
+                white-space: pre;
             }}
             code {{
                 font-family: Consolas, Monaco, 'Andale Mono', 'Ubuntu Mono', monospace;

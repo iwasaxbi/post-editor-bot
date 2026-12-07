@@ -18,6 +18,11 @@ from helper.helper_func import (
 _PHOTO_CACHE = {}
 _PHOTO_CACHE_TTL = 120
 
+# Anti-loop / anti-spam guard for /start
+_START_COOLDOWN = {}
+_START_COOLDOWN_SEC = 2.0
+_LAST_START_MSG_ID = {}
+
 _DEFAULT_START_CAPTION = (
     "<blockquote>✦ ʜᴇʏ {username}</blockquote>\n\n"
     "◈ ᴇᴅɪᴛ ᴀɴʏ ᴄʜᴀɴɴᴇʟ ᴘᴏsᴛ — ᴛᴇxᴛ, ᴄᴀᴘᴛɪᴏɴ, ʙᴀɴɴᴇʀ &amp; ɪɴʟɪɴᴇ ʙᴜᴛᴛᴏɴs.\n"
@@ -59,7 +64,6 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
         entry["last"] = chosen
         return chosen
 
-    # Read single fallback directly from RAM (synced with MongoDB at startup & on edit)
     return client.messages.get(fallback_key) or MESSAGES.get(fallback_key, "")
 
 
@@ -100,11 +104,28 @@ async def _sync_user_bg(client: Client, user):
         client.LOGGER(__name__, client.name).warning(f"Background user sync error: {e}")
 
 
-@Client.on_message(filters.command("start") & filters.private, group=-1)
+@Client.on_message(filters.command("start") & filters.private & filters.incoming, group=-1)
 @force_sub
 async def start_command(client: Client, message: Message):
     user = message.from_user
+    if not user or user.is_bot or getattr(message, "outgoing", False):
+        return
+
     user_id = user.id
+    now = time.monotonic()
+
+    # Drop duplicate message_id or rapid loop triggers
+    if message.id and _LAST_START_MSG_ID.get(user_id) == message.id:
+        message.stop_propagation()
+        return
+    if (now - _START_COOLDOWN.get(user_id, 0.0)) < _START_COOLDOWN_SEC:
+        message.stop_propagation()
+        return
+
+    _START_COOLDOWN[user_id] = now
+    if message.id:
+        _LAST_START_MSG_ID[user_id] = message.id
+
     client.LOGGER(__name__, client.name).info(f"/start RECEIVED from {user_id}")
 
     asyncio.create_task(clear_pending_listener(client, user_id))
@@ -120,7 +141,8 @@ async def start_command(client: Client, message: Message):
     except Exception as e:
         client.LOGGER(__name__, client.name).warning(f"Ban check failed for {user_id}: {e}")
 
-    asyncio.create_task(message.delete())
+    if message.id:
+        asyncio.create_task(message.delete())
     asyncio.create_task(_sync_user_bg(client, user))
 
     api_buttons = []

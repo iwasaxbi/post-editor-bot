@@ -39,6 +39,20 @@ def _get_session(user_id: int) -> dict | None:
     return session
 
 
+def _new_session(panel_msg_id: int | None = None, state: str = "await_target") -> dict:
+    return {
+        "state": state,
+        "chat_id": None,
+        "msg_id": None,
+        "chat_title": "",
+        "is_media": False,
+        "caption": "",
+        "keyboard": None,
+        "panel_msg_id": panel_msg_id,
+        "ts": time.monotonic(),
+    }
+
+
 def _is_valid_url(url: str) -> bool:
     try:
         parsed = urlparse(url.strip())
@@ -47,12 +61,29 @@ def _is_valid_url(url: str) -> bool:
         return False
 
 
+_COLOR_MAP = {
+    "blue": "primary", "primary": "primary",
+    "green": "success", "success": "success",
+    "red": "danger", "danger": "danger",
+    "grey": None, "gray": None, "default": None, "none": None,
+}
+
+
+def _resolve_color(token: str) -> tuple[str | None, bool]:
+    key = token.strip().lower()
+    if key in _COLOR_MAP:
+        return _COLOR_MAP[key], True
+    return None, False
+
+
 def _parse_buttons_input(raw_text: str) -> tuple[list[list[dict]] | None, str]:
     """
     Format:
-      Single button : Label - https://example.com
-      Same row      : Btn 1 - https://a.com | Btn 2 - https://b.com
-      New row       : Next line
+      Single button   : Label - https://example.com
+      With color      : Label - https://example.com - green
+      Same row        : Btn 1 - https://a.com | Btn 2 - https://b.com - green
+      New row         : Next line
+      Colors          : blue/primary (default), green/success, red/danger, grey/default
     """
     keyboard = []
     lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
@@ -63,15 +94,23 @@ def _parse_buttons_input(raw_text: str) -> tuple[list[list[dict]] | None, str]:
         row = []
         parts = [p.strip() for p in line.split("|") if p.strip()]
         for part in parts:
-            if " - " not in part:
-                return None, f"ɪɴᴠᴀʟɪᴅ ꜰᴏʀᴍᴀᴛ ᴏɴ ʟɪɴᴇ {line_no}. ᴜsᴇ: <code>ᴛᴇxᴛ - https://ʟɪɴᴋ</code>"
-            label, url = part.rsplit(" - ", 1)
+            pieces = [p.strip() for p in part.split(" - ")]
+            style = "primary"
+            if len(pieces) >= 3:
+                color_style, matched = _resolve_color(pieces[-1])
+                if matched:
+                    style = color_style
+                    pieces = pieces[:-1]
+            remainder = " - ".join(pieces)
+            if " - " not in remainder:
+                return None, f"ɪɴᴠᴀʟɪᴅ ꜰᴏʀᴍᴀᴛ ᴏɴ ʟɪɴᴇ {line_no}. ᴜsᴇ: <code>ᴛᴇxᴛ - https://ʟɪɴᴋ - ᴄᴏʟᴏʀ</code>"
+            label, url = remainder.rsplit(" - ", 1)
             label, url = label.strip(), url.strip()
             if not label:
                 return None, f"ᴇᴍᴘᴛʏ ʙᴜᴛᴛᴏɴ ʟᴀʙᴇʟ ᴏɴ ʟɪɴᴇ {line_no}."
             if not _is_valid_url(url):
                 return None, f"ɪɴᴠᴀʟɪᴅ ᴜʀʟ ᴏɴ ʟɪɴᴇ {line_no}: <code>{url}</code>"
-            row.append(api_btn(label, url=url, style="primary"))
+            row.append(api_btn(label, url=url, style=style))
         if row:
             keyboard.append(row)
 
@@ -79,7 +118,6 @@ def _parse_buttons_input(raw_text: str) -> tuple[list[list[dict]] | None, str]:
 
 
 def _extract_existing_keyboard(msg: Message) -> list[list[dict]] | None:
-    """Preserves existing inline buttons when editing text, caption, or banner."""
     if not msg or not msg.reply_markup or not getattr(msg.reply_markup, "inline_keyboard", None):
         return None
     rows = []
@@ -103,6 +141,14 @@ def _panel_text(session: dict, status: str = "") -> str:
         f"› <b>ᴄʜᴀɴɴᴇʟ :</b> {session['chat_title']}\n"
         f"› <b>ᴘᴏsᴛ ɪᴅ :</b> <code>{session['msg_id']}</code>\n"
         f"› <b>ᴛʏᴘᴇ :</b> {post_type}"
+        "</blockquote>\n\n"
+        "<b>❖ ʙᴜᴛᴛᴏɴ ꜰᴏʀᴍᴀᴛ ɢᴜɪᴅᴇ</b>\n"
+        "<blockquote>"
+        "› <b>sɪɴɢʟᴇ :</b> <code>Text - https://link</code>\n"
+        "› <b>sᴀᴍᴇ ʀᴏᴡ :</b> <code>Btn 1 - https://a.com | Btn 2 - https://b.com</code>\n"
+        "› <b>ɴᴇᴡ ʀᴏᴡ :</b> ᴘᴜᴛ ᴏɴ ᴀ ɴᴇᴡ ʟɪɴᴇ\n"
+        "› <b>ᴄᴏʟᴏʀs :</b> <code>Text - https://link - green</code>\n"
+        "  (<code>blue</code>, <code>green</code>, <code>red</code>, <code>grey</code>)"
         "</blockquote>"
     )
     if status:
@@ -128,7 +174,6 @@ def _panel_keyboard() -> list[list[dict]]:
 
 
 async def _verify_permissions(client: Client, chat_id: int | str, user_id: int) -> tuple[bool, int | None, str, str]:
-    """Verifies bot edit rights + user channel admin rights (Public Mode security)."""
     try:
         chat = await client.get_chat(chat_id)
     except Exception:
@@ -137,7 +182,6 @@ async def _verify_permissions(client: Client, chat_id: int | str, user_id: int) 
     if chat.type != ChatType.CHANNEL:
         return False, None, "", "ᴏɴʟʏ <b>ᴄʜᴀɴɴᴇʟ ᴘᴏsᴛs</b> ᴀʀᴇ sᴜᴘᴘᴏʀᴛᴇᴅ."
 
-    # 1. Verify Bot permissions
     try:
         bot_member = await client.get_chat_member(chat.id, "me")
         if bot_member.status != ChatMemberStatus.ADMINISTRATOR:
@@ -147,7 +191,6 @@ async def _verify_permissions(client: Client, chat_id: int | str, user_id: int) 
     except Exception:
         return False, None, "", "ꜰᴀɪʟᴇᴅ ᴛᴏ ᴠᴇʀɪꜰʏ ʙᴏᴛ ᴘᴇʀᴍɪssɪᴏɴs."
 
-    # 2. Verify User permissions (Owner/bot-admins bypass; public users must own/admin the target channel)
     bot_admins = getattr(client, "admins", [])
     if user_id != OWNER_ID and user_id not in bot_admins:
         try:
@@ -167,16 +210,12 @@ async def _verify_permissions(client: Client, chat_id: int | str, user_id: int) 
 
 
 async def _resolve_target(message: Message) -> tuple[int | str | None, int | None, str]:
-    """Resolves (chat_id, message_id) from a forwarded channel post or a t.me link."""
-    # Case 1: Forwarded channel post
     if message.forward_from_chat and message.forward_from_message_id:
         return message.forward_from_chat.id, message.forward_from_message_id, ""
 
-    # Case 2: Forwarded with hidden headers
     if message.forward_sender_name or message.forward_date:
         return None, None, "ꜰᴏʀᴡᴀʀᴅ ʜᴇᴀᴅᴇʀs ᴀʀᴇ ʜɪᴅᴅᴇɴ. sᴇɴᴅ ᴛʜᴇ <b>ᴛ.ᴍᴇ ᴘᴏsᴛ ʟɪɴᴋ</b> ɪɴsᴛᴇᴀᴅ."
 
-    # Case 3: t.me link (public or private)
     text = (message.text or message.caption or "").strip()
     match = _LINK_RE.search(text)
     if match:
@@ -200,21 +239,45 @@ async def _refresh_panel(chat_id: int, session: dict, status: str = ""):
         session["panel_msg_id"] = sent["result"]["message_id"]
 
 
+async def _lock_target_post(client: Client, message: Message, session: dict) -> bool:
+    user_id = message.from_user.id
+    raw_chat_id, msg_id, err = await _resolve_target(message)
+    if err:
+        await message.reply(f"<b>✕ {err}</b>")
+        return False
+
+    ok, chat_id, chat_title, perm_err = await _verify_permissions(client, raw_chat_id, user_id)
+    if not ok:
+        await message.reply(f"<b>✕ {perm_err}</b>")
+        return False
+
+    try:
+        target_msg = await client.get_messages(chat_id, msg_id)
+        if not target_msg or target_msg.empty:
+            await message.reply("<b>✕ ᴘᴏsᴛ ɴᴏᴛ ꜰᴏᴜɴᴅ ɪɴ ᴛʜɪs ᴄʜᴀɴɴᴇʟ.</b>")
+            return False
+    except Exception as e:
+        await message.reply(f"<b>✕ ᴄᴏᴜʟᴅ ɴᴏᴛ ꜰᴇᴛᴄʜ ᴘᴏsᴛ:</b> <code>{e}</code>")
+        return False
+
+    session.update({
+        "state": "ready",
+        "chat_id": chat_id,
+        "msg_id": msg_id,
+        "chat_title": chat_title,
+        "is_media": bool(target_msg.media),
+        "caption": target_msg.caption.html if target_msg.caption else "",
+        "keyboard": _extract_existing_keyboard(target_msg),
+    })
+    await _refresh_panel(message.chat.id, session, status="ᴘᴏsᴛ ʟᴏᴄᴋᴇᴅ & ʀᴇᴀᴅʏ.")
+    return True
+
+
 @Client.on_message(filters.command("edit") & filters.private)
 @force_sub
 async def edit_command(client: Client, message: Message):
     user_id = message.from_user.id
-    _SESSIONS[user_id] = {
-        "state": "await_target",
-        "chat_id": None,
-        "msg_id": None,
-        "chat_title": "",
-        "is_media": False,
-        "caption": "",
-        "keyboard": None,
-        "panel_msg_id": None,
-        "ts": time.monotonic(),
-    }
+    _SESSIONS[user_id] = _new_session()
 
     prompt_text = (
         "<b>◈ ᴘᴏsᴛ ᴇᴅɪᴛᴏʀ</b>\n\n"
@@ -258,17 +321,7 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
         return
 
     if action == "reselect":
-        _SESSIONS[user_id] = {
-            "state": "await_target",
-            "chat_id": None,
-            "msg_id": None,
-            "chat_title": "",
-            "is_media": False,
-            "caption": "",
-            "keyboard": None,
-            "panel_msg_id": query.message.id,
-            "ts": time.monotonic(),
-        }
+        _SESSIONS[user_id] = _new_session(panel_msg_id=query.message.id)
         await query.answer()
         await edit_styled_text(
             query.message.chat.id,
@@ -283,7 +336,7 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
 
     session = _get_session(user_id)
     if not session or not session.get("chat_id"):
-        await query.answer("Session expired. Send /edit again.", show_alert=True)
+        await query.answer("Session expired. Forward a post or send /edit.", show_alert=True)
         return
 
     session["panel_msg_id"] = query.message.id
@@ -315,10 +368,15 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
                 "<b>❖ ᴇᴅɪᴛ ɪɴʟɪɴᴇ ʙᴜᴛᴛᴏɴs</b>\n\n"
                 "<blockquote>"
                 "› <b>sɪɴɢʟᴇ ʙᴜᴛᴛᴏɴ :</b>\n"
-                "<code>ᴡᴀᴛᴄʜ ɴᴏᴡ - https://example.com</code>\n\n"
+                "<code>Watch Now - https://example.com</code>\n\n"
                 "› <b>sᴀᴍᴇ ʀᴏᴡ (ᴜsᴇ |) :</b>\n"
-                "<code>ʙᴛɴ 1 - https://a.com | ʙᴛɴ 2 - https://b.com</code>\n\n"
-                "› <b>ɴᴇᴡ ʀᴏᴡ :</b> ᴘᴜᴛ ᴏɴ ᴀ ɴᴇᴡ ʟɪɴᴇ."
+                "<code>Btn 1 - https://a.com | Btn 2 - https://b.com</code>\n\n"
+                "› <b>ɴᴇᴡ ʀᴏᴡ :</b> ᴘᴜᴛ ᴏɴ ᴀ ɴᴇᴡ ʟɪɴᴇ.\n\n"
+                "› <b>ᴄᴏʟᴏʀ (ᴏᴘᴛɪᴏɴᴀʟ) :</b> ᴀᴅᴅ ᴀꜰᴛᴇʀ ᴛʜᴇ ʟɪɴᴋ\n"
+                "<code>Watch Now - https://example.com - green</code>\n"
+                "ᴄᴏʟᴏʀs: <code>blue</code> (ᴅᴇꜰᴀᴜʟᴛ), <code>green</code>, <code>red</code>, <code>grey</code>\n\n"
+                "› <b>ꜰᴜʟʟ ᴇxᴀᴍᴘʟᴇ :</b>\n"
+                "<code>Join - https://t.me/x - blue | Buy - https://shop.com - green</code>"
                 "</blockquote>"
             ),
             [[api_btn("↻ ʙᴀᴄᴋ", callback_data="pe:back", style="primary")]],
@@ -337,7 +395,7 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
                 "<b>◎ ᴄʜᴀɴɢᴇ ʙᴀɴɴᴇʀ / ᴘʜᴏᴛᴏ</b>\n\n"
                 "<blockquote>"
                 "› sᴇɴᴅ ᴀ <b>ɴᴇᴡ ᴘʜᴏᴛᴏ</b> ᴏʀ ᴀ <b>ᴅɪʀᴇᴄᴛ ɪᴍᴀɢᴇ ᴜʀʟ</b>.\n"
-                "› ᴇxɪsᴛɪɴɢ ᴄᴀᴘᴛɪᴏɴ & ʙᴜᴛᴛᴏɴs ᴡɪʟʟ ʙᴇ ᴘʀᴇsᴇʀᴠᴇᴅ."
+                "› ᴇxɪsᴛɪɴɢ ᴄᴀᴘᴛɪᴏɴ &amp; ʙᴜᴛᴛᴏɴs ᴡɪʟʟ ʙᴇ ᴘʀᴇsᴇʀᴠᴇᴅ."
                 "</blockquote>"
             ),
             [[api_btn("↻ ʙᴀᴄᴋ", callback_data="pe:back", style="primary")]],
@@ -366,44 +424,35 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
 async def post_editor_input_handler(client: Client, message: Message):
     user_id = message.from_user.id
     session = _get_session(user_id)
+
+    is_forwarded_channel_post = bool(
+        message.forward_from_chat
+        and message.forward_from_chat.type == ChatType.CHANNEL
+        and message.forward_from_message_id
+    )
+
+    # Auto-lock directly forwarded channel posts even without /edit
     if not session:
+        if not is_forwarded_channel_post:
+            return
+        session = _new_session()
+        _SESSIONS[user_id] = session
+        await _lock_target_post(client, message, session)
+        message.stop_propagation()
         return
 
     state = session.get("state")
+
     if state == "ready":
+        if is_forwarded_channel_post:
+            session["panel_msg_id"] = None
+            await _lock_target_post(client, message, session)
+            message.stop_propagation()
         return
 
     # 1. Resolve target channel post
     if state == "await_target":
-        raw_chat_id, msg_id, err = await _resolve_target(message)
-        if err:
-            await message.reply(f"<b>✕ {err}</b>")
-            return
-
-        ok, chat_id, chat_title, perm_err = await _verify_permissions(client, raw_chat_id, user_id)
-        if not ok:
-            await message.reply(f"<b>✕ {perm_err}</b>")
-            return
-
-        try:
-            target_msg = await client.get_messages(chat_id, msg_id)
-            if not target_msg or target_msg.empty:
-                await message.reply("<b>✕ ᴘᴏsᴛ ɴᴏᴛ ꜰᴏᴜɴᴅ ɪɴ ᴛʜɪs ᴄʜᴀɴɴᴇʟ.</b>")
-                return
-        except Exception as e:
-            await message.reply(f"<b>✕ ᴄᴏᴜʟᴅ ɴᴏᴛ ꜰᴇᴛᴄʜ ᴘᴏsᴛ:</b> <code>{e}</code>")
-            return
-
-        session.update({
-            "state": "ready",
-            "chat_id": chat_id,
-            "msg_id": msg_id,
-            "chat_title": chat_title,
-            "is_media": bool(target_msg.media),
-            "caption": target_msg.caption.html if target_msg.caption else "",
-            "keyboard": _extract_existing_keyboard(target_msg),
-        })
-        await _refresh_panel(message.chat.id, session, status="ᴘᴏsᴛ ʟᴏᴄᴋᴇᴅ & ʀᴇᴀᴅʏ.")
+        await _lock_target_post(client, message, session)
         message.stop_propagation()
         return
 

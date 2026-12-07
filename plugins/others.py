@@ -1,248 +1,30 @@
-from pyrogram import Client, filters
-from pyrogram.types import CallbackQuery, Message, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto
-from helper.bot_api import api_btn, edit_styled_media, edit_styled_caption, edit_styled_text
-from config import MSG_EFFECT
-from pyrogram.errors.pyromod import ListenerTimeout
-import random
 import asyncio
+import random
 
-#===============================================================#
+from pyrogram import Client, filters
+from pyrogram.types import (
+    CallbackQuery,
+    Message,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InputMediaPhoto,
+)
 
-@Client.on_message(filters.command('db') & filters.private)
-async def db_channels_command(client: Client, message: Message):
-    if message.from_user.id not in client.admins:
-        return await message.reply(client.reply_text)
-    
-    db_channels = getattr(client, 'db_channels', {})
-    primary_db = getattr(client, 'primary_db_channel', client.db)
-    
-    if db_channels:
-        channel_list = []
-        for channel_id_str, channel_data in db_channels.items():
-            channel_name = channel_data.get('name', 'ᴜɴᴋɴᴏᴡɴ')
-            is_primary = "✓ ᴘʀɪᴍᴀʀʏ" if channel_data.get('is_primary', False) else "• sᴇᴄᴏɴᴅᴀʀʏ"
-            is_active = "✓ ᴀᴄᴛɪᴠᴇ" if channel_data.get('is_active', True) else "✗ ɪɴᴀᴄᴛɪᴠᴇ"
-            channel_list.append(f"• `{channel_name}` (`{channel_id_str}`)\n  {is_primary} | {is_active}")
-        channels_display = "\n\n".join(channel_list)
-    else:
-        channels_display = "_ɴᴏ ᴀᴅᴅɪᴛɪᴏɴᴀʟ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟs ᴄᴏɴғɪɢᴜʀᴇᴅ_"
-    
-    msg = f"""<blockquote>✦ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟs ᴍᴀɴᴀɢᴇᴍᴇɴᴛ</blockquote>
+from config import OWNER_ID, MESSAGES
+from helper.bot_api import (
+    api_btn,
+    edit_styled_media,
+    edit_styled_caption,
+    edit_styled_text,
+)
 
-›› **ᴄᴜʀʀᴇɴᴛ ᴘʀɪᴍᴀʀʏ ᴅʙ:** `{primary_db}`
-›› **ᴛᴏᴛᴀʟ ᴅʙ ᴄʜᴀɴɴᴇʟs:** `{len(db_channels)}`
-
-**ᴄᴏɴғɪɢᴜʀᴇᴅ ᴄʜᴀɴɴᴇʟs:**
-{channels_display}
-
-__ᴜsᴇ ᴛʜᴇ ʙᴜᴛᴛᴏɴs ʙᴇʟᴏᴡ ᴛᴏ ᴍᴀɴᴀɢᴇ ʏᴏᴜʀ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟs!__
-"""
-    
-    reply_markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton('›› ᴀᴅᴅ ᴅʙ ᴄʜᴀɴɴᴇʟ', 'add_db_channel')],
-        [InlineKeyboardButton('›› ʀᴇᴍᴏᴠᴇ ᴅʙ ᴄʜᴀɴɴᴇʟ', 'rm_db_channel')],
-        [InlineKeyboardButton('›› sᴇᴛ ᴘʀɪᴍᴀʀʏ', 'set_primary_db')],
-        [InlineKeyboardButton('›› ᴛᴏɢɢʟᴇ sᴛᴀᴛᴜs', 'toggle_db_status')],
-        [InlineKeyboardButton('›› ᴠɪᴇᴡ ᴅᴇᴛᴀɪʟs', 'db_details')]
-    ])
-    
-    await message.reply(msg, reply_markup=reply_markup)
-
-#===============================================================#
-
-@Client.on_callback_query(filters.regex("^db_details$"))
-async def db_details(client, query):
-    if not query.from_user.id in client.admins:
-        return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
-    
-    await query.answer()
-    
-    db_channels = getattr(client, 'db_channels', {})
-    primary_db = getattr(client, 'primary_db_channel', client.db)
-    
-    msg = f"""<blockquote>✦ ᴅᴇᴛᴀɪʟᴇᴅ ᴅʙ ᴄʜᴀɴɴᴇʟs ɪɴғᴏʀᴍᴀᴛɪᴏɴ</blockquote>
-
-›› **ᴘʀɪᴍᴀʀʏ ᴅʙ ᴄʜᴀɴɴᴇʟ:** `{primary_db}`
-›› **ᴛᴏᴛᴀʟ ᴄᴏɴғɪɢᴜʀᴇᴅ:** `{len(db_channels)}`
-
-"""
-    
-    if db_channels:
-        for i, (channel_id_str, channel_data) in enumerate(db_channels.items(), 1):
-            channel_name = channel_data.get('name', 'ᴜɴᴋɴᴏᴡɴ')
-            is_primary = channel_data.get('is_primary', False)
-            is_active = channel_data.get('is_active', True)
-            added_by = channel_data.get('added_by', 'ᴜɴᴋɴᴏᴡɴ')
-            status_emoji = "✓" if is_primary else "•"
-            active_emoji = "✓" if is_active else "✗"
-            msg += f"""**{i}. {channel_name}**
-- **ɪᴅ:** `{channel_id_str}`
-- **sᴛᴀᴛᴜs:** {status_emoji} {'ᴘʀɪᴍᴀʀʏ' if is_primary else 'sᴇᴄᴏɴᴅᴀʀʏ'}
-- **ᴀᴄᴛɪᴠᴇ:** {active_emoji} {'ʏᴇs' if is_active else 'ɴᴏ'}
-- **ᴀᴅᴅᴇᴅ ʙʏ:** `{added_by}`
-
-"""
-    else:
-        msg += "_ɴᴏ ᴀᴅᴅɪᴛɪᴏɴᴀʟ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟs ᴄᴏɴғɪɢᴜʀᴇᴅ_\n\n"
-    
-    msg += """**✦ ɴᴏᴛᴇs:**
-- ᴘʀɪᴍᴀʀʏ ᴄʜᴀɴɴᴇʟ ɪs ᴜsᴇᴅ ғɪʀsᴛ ғᴏʀ ʀᴇᴛʀɪᴇᴠɪɴɢ ғɪʟᴇs
-- sᴇᴄᴏɴᴅᴀʀʏ ᴄʜᴀɴɴᴇʟs ᴀʀᴇ ᴜsᴇᴅ ᴀs ғᴀʟʟʙᴀᴄᴋ
-- ɪɴᴀᴄᴛɪᴠᴇ ᴄʜᴀɴɴᴇʟs ᴀʀᴇ sᴋɪᴘᴘᴇᴅ ᴅᴜʀɪɴɢ ғɪʟᴇ ʀᴇᴛʀɪᴇᴠᴀʟ
-- ʏᴏᴜ ᴄᴀɴ ʜᴀᴠᴇ ᴍᴜʟᴛɪᴘʟᴇ ᴅʙ ᴄʜᴀɴɴᴇʟs ғᴏʀ ʙᴇᴛᴛᴇʀ ʀᴇʟɪᴀʙɪʟɪᴛʏ"""
-    
-    reply_markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton('‹ ʙᴀᴄᴋ ᴛᴏ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ', 'back_to_db_management')]
-    ])
-    
-    await query.message.edit_text(msg, reply_markup=reply_markup)
-
-#===============================================================#
-
-@Client.on_callback_query(filters.regex("^back_to_db_management$"))
-async def back_to_db_management(client, query):
-    if not query.from_user.id in client.admins:
-        return await query.answer('✗ ᴏɴʟʏ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs!', show_alert=True)
-    
-    await query.answer()
-    
-    db_channels = getattr(client, 'db_channels', {})
-    primary_db = getattr(client, 'primary_db_channel', client.db)
-    
-    if db_channels:
-        channel_list = []
-        for channel_id_str, channel_data in db_channels.items():
-            channel_name = channel_data.get('name', 'ᴜɴᴋɴᴏᴡɴ')
-            is_primary = "✓ ᴘʀɪᴍᴀʀʏ" if channel_data.get('is_primary', False) else "• sᴇᴄᴏɴᴅᴀʀʏ"
-            is_active = "✓ ᴀᴄᴛɪᴠᴇ" if channel_data.get('is_active', True) else "✗ ɪɴᴀᴄᴛɪᴠᴇ"
-            channel_list.append(f"• `{channel_name}` (`{channel_id_str}`)\n  {is_primary} | {is_active}")
-        channels_display = "\n\n".join(channel_list)
-    else:
-        channels_display = "_ɴᴏ ᴀᴅᴅɪᴛɪᴏɴᴀʟ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟs ᴄᴏɴғɪɢᴜʀᴇᴅ_"
-    
-    msg = f"""<blockquote>✦ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟs ᴍᴀɴᴀɢᴇᴍᴇɴᴛ</blockquote>
-
-›› **ᴄᴜʀʀᴇɴᴛ ᴘʀɪᴍᴀʀʏ ᴅʙ:** `{primary_db}`
-›› **ᴛᴏᴛᴀʟ ᴅʙ ᴄʜᴀɴɴᴇʟs:** `{len(db_channels)}`
-
-**ᴄᴏɴғɪɢᴜʀᴇᴅ ᴄʜᴀɴɴᴇʟs:**
-{channels_display}
-
-__ᴜsᴇ ᴛʜᴇ ʙᴜᴛᴛᴏɴs ʙᴇʟᴏᴡ ᴛᴏ ᴍᴀɴᴀɢᴇ ʏᴏᴜʀ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟs!__
-"""
-    
-    reply_markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton('›› ᴀᴅᴅ ᴅʙ ᴄʜᴀɴɴᴇʟ', 'add_db_channel')],
-        [InlineKeyboardButton('›› ʀᴇᴍᴏᴠᴇ ᴅʙ ᴄʜᴀɴɴᴇʟ', 'rm_db_channel')],
-        [InlineKeyboardButton('›› sᴇᴛ ᴘʀɪᴍᴀʀʏ', 'set_primary_db')],
-        [InlineKeyboardButton('›› ᴛᴏɢɢʟᴇ sᴛᴀᴛᴜs', 'toggle_db_status')],
-        [InlineKeyboardButton('›› ᴠɪᴇᴡ ᴅᴇᴛᴀɪʟs', 'db_details')]
-    ])
-    
-    await query.message.edit_text(msg, reply_markup=reply_markup)
-
-#===============================================================#
-
-@Client.on_message(filters.command(['adddb', 'add_db']) & filters.private)
-async def quick_add_db(client: Client, message: Message):
-    if message.from_user.id not in client.admins:
-        return await message.reply(client.reply_text)
-    
-    args = message.text.split()
-    if len(args) < 2:
-        return await message.reply("""<blockquote>✦ ᴀᴅᴅ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟ</blockquote>
-
-›› **ᴜsᴀɢᴇ:** `/adddb <channel_id>`
-›› **ᴇxᴀᴍᴘʟᴇ:** `/adddb -1001234567890`
-
-**ɴᴏᴛᴇ:** ᴍᴀᴋᴇ sᴜʀᴇ ᴛʜᴇ ʙᴏᴛ ɪs ᴀᴅᴍɪɴ ɪɴ ᴛʜᴇ ᴄʜᴀɴɴᴇʟ!""")
-    
-    try:
-        channel_id = int(args[1])
-    except ValueError:
-        return await message.reply("**✗ ɪɴᴠᴀʟɪᴅ ᴄʜᴀɴɴᴇʟ ɪᴅ!**")
-    
-    db_channels = getattr(client, 'db_channels', {})
-    if str(channel_id) in db_channels:
-        return await message.reply(f"**✗ ᴄʜᴀɴɴᴇʟ `{channel_id}` ɪs ᴀʟʀᴇᴀᴅʏ ᴀᴅᴅᴇᴅ!**")
-    
-    try:
-        chat = await client.get_chat(channel_id)
-        test_msg = await client.send_message(chat_id=channel_id, text="ᴛᴇsᴛɪɴɢ ᴅʙ ᴄʜᴀɴɴᴇʟ ᴀᴄᴄᴇss")
-        await test_msg.delete()
-        
-        channel_data = {
-            'name': chat.title,
-            'is_primary': len(db_channels) == 0,
-            'is_active': True,
-            'added_by': message.from_user.id
-        }
-        
-        await client.mongodb.add_db_channel(channel_id, channel_data)
-        
-        if not hasattr(client, 'db_channels'):
-            client.db_channels = {}
-        client.db_channels[str(channel_id)] = channel_data
-        
-        if channel_data['is_primary']:
-            client.primary_db_channel = channel_id
-            await client.mongodb.set_primary_db_channel(channel_id)
-        
-        await message.reply(f"""**✓ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟ ᴀᴅᴅᴇᴅ!**
-
-›› **ᴄʜᴀɴɴᴇʟ:** `{chat.title}`
-›› **ɪᴅ:** `{channel_id}`
-›› **sᴛᴀᴛᴜs:** {'ᴘʀɪᴍᴀʀʏ' if channel_data['is_primary'] else 'sᴇᴄᴏɴᴅᴀʀʏ'}""")
-    
-    except Exception as e:
-        await message.reply(f"**✗ ᴇʀʀᴏʀ:** `{str(e)}`")
-
-#===============================================================#
-
-@Client.on_message(filters.command(['removedb', 'rm_db']) & filters.private)
-async def quick_remove_db(client: Client, message: Message):
-    if message.from_user.id not in client.admins:
-        return await message.reply(client.reply_text)
-    
-    args = message.text.split()
-    if len(args) < 2:
-        db_channels = getattr(client, 'db_channels', {})
-        if not db_channels:
-            return await message.reply("**✗ ɴᴏ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟs ᴛᴏ ʀᴇᴍᴏᴠᴇ!**")
-        
-        msg = """<blockquote>✦ ʀᴇᴍᴏᴠᴇ ᴅᴀᴛᴀʙᴀsᴇ ᴄʜᴀɴɴᴇʟ</blockquote>
-
-›› **ᴜsᴀɢᴇ:** `/removedb <channel_id>`
-
-**ᴀᴠᴀɪʟᴀʙʟᴇ ᴄʜᴀɴɴᴇʟs:**
-"""
-        for channel_id_str, channel_data in db_channels.items():
-            channel_name = channel_data.get('name', 'ᴜɴᴋɴᴏᴡɴ')
-            is_primary = " (ᴘʀɪᴍᴀʀʏ)" if channel_data.get('is_primary', False) else ""
-            msg += f"• `{channel_name}` - `{channel_id_str}`{is_primary}\n"
-        
-        return await message.reply(msg)
-    
-    try:
-        channel_id = int(args[1])
-    except ValueError:
-        return await message.reply("**✗ ɪɴᴠᴀʟɪᴅ ᴄʜᴀɴɴᴇʟ ɪᴅ!**")
-    
-    db_channels = getattr(client, 'db_channels', {})
-    
-    if str(channel_id) not in db_channels:
-        return await message.reply(f"**✗ ᴄʜᴀɴɴᴇʟ `{channel_id}` ɴᴏᴛ ғᴏᴜɴᴅ!**")
-    
-    if db_channels[str(channel_id)].get('is_primary', False) and len(db_channels) > 1:
-        return await message.reply("**✗ ᴄᴀɴɴᴏᴛ ʀᴇᴍᴏᴠᴇ ᴘʀɪᴍᴀʀʏ ᴄʜᴀɴɴᴇʟ!**\n\n__ᴘʟᴇᴀsᴇ sᴇᴛ ᴀɴᴏᴛʜᴇʀ ᴄʜᴀɴɴᴇʟ ᴀs ᴘʀɪᴍᴀʀʏ ғɪʀsᴛ.__")
-    
-    channel_name = db_channels[str(channel_id)].get('name', 'ᴜɴᴋɴᴏᴡɴ')
-    await client.mongodb.remove_db_channel(channel_id)
-    del client.db_channels[str(channel_id)]
-    
-    await message.reply(f"""**✓ ʀᴇᴍᴏᴠᴇᴅ!**
-
-›› **ʀᴇᴍᴏᴠᴇᴅ:** `{channel_name}` (`{channel_id}`)""")
+_DEFAULT_HOME_CAPTION = (
+    "<b>›› ʜᴇʏ {first}</b>\n\n"
+    "<blockquote>"
+    "◈ ᴇᴅɪᴛ ᴀɴʏ ᴄʜᴀɴɴᴇʟ ᴘᴏsᴛ — ᴛᴇxᴛ, ᴄᴀᴘᴛɪᴏɴ, ʙᴀɴɴᴇʀ &amp; ɪɴʟɪɴᴇ ʙᴜᴛᴛᴏɴs.\n"
+    "› ꜰᴏʀᴡᴀʀᴅ ᴀ ᴄʜᴀɴɴᴇʟ ᴘᴏsᴛ ᴏʀ sᴇɴᴅ /edit ᴛᴏ ɢᴇᴛ sᴛᴀʀᴛᴇᴅ."
+    "</blockquote>"
+)
 
 #===============================================================#
 
@@ -255,11 +37,42 @@ async def _pick_random_photo(client, photo_type: str, fallback_key: str) -> str:
         client.LOGGER(__name__, client.name).warning(
             f"Random photo pool fetch failed for {photo_type}: {e}"
         )
-    return client.messages.get(fallback_key, "")
+    return client.messages.get(fallback_key, "") or MESSAGES.get(fallback_key, "")
 
 #===============================================================#
 
-async def _smooth_edit_styled(query: CallbackQuery, caption: str, api_buttons: list, fallback_buttons: list, photo: str = ""):
+async def _get_home_caption(client: Client, user) -> str:
+    template = ""
+    try:
+        template = await client.mongodb.get_message_setting("START", default="")
+    except Exception:
+        template = ""
+
+    if not template:
+        template = client.messages.get("START") or MESSAGES.get("START") or _DEFAULT_HOME_CAPTION
+
+    first_name = user.first_name or "there"
+    last_name = user.last_name or ""
+    username = f"@{user.username}" if user.username else ""
+
+    return (
+        template
+        .replace("{first}", first_name)
+        .replace("{last}", last_name)
+        .replace("{username}", username)
+        .replace("{mention}", user.mention)
+        .replace("{id}", str(user.id))
+    )
+
+#===============================================================#
+
+async def _smooth_edit_styled(
+    query: CallbackQuery,
+    caption: str,
+    api_buttons: list,
+    fallback_buttons: list,
+    photo: str = "",
+):
     chat_id = query.message.chat.id
     msg_id = query.message.id
     ok = False
@@ -279,100 +92,102 @@ async def _smooth_edit_styled(query: CallbackQuery, caption: str, api_buttons: l
             if photo and query.message.photo:
                 await query.message.edit_media(
                     media=InputMediaPhoto(media=photo, caption=caption),
-                    reply_markup=markup
+                    reply_markup=markup,
                 )
             elif query.message.photo:
                 await query.message.edit_caption(caption=caption, reply_markup=markup)
             else:
-                await query.message.edit_text(text=caption, reply_markup=markup, disable_web_page_preview=True)
+                await query.message.edit_text(
+                    text=caption,
+                    reply_markup=markup,
+                    disable_web_page_preview=True,
+                )
         except Exception:
             try:
                 await query.message.edit_caption(caption=caption, reply_markup=markup)
             except Exception:
-                await query.message.edit_text(text=caption, reply_markup=markup, disable_web_page_preview=True)
+                await query.message.edit_text(
+                    text=caption,
+                    reply_markup=markup,
+                    disable_web_page_preview=True,
+                )
 
     await query.answer()
 
 #===============================================================#
 
-@Client.on_callback_query(filters.regex('^home$'))
+@Client.on_callback_query(filters.regex("^home$"))
 async def home(client: Client, query: CallbackQuery):
-    user_id = query.from_user.id
+    user = query.from_user
+    user_id = user.id
 
     api_buttons = []
     fallback_buttons = []
 
-    if user_id in client.admins:
-        api_buttons.append([
-            api_btn("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings"),
-            api_btn("◎ ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
-        ])
-        fallback_buttons.append([
-            InlineKeyboardButton("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings"),
-            InlineKeyboardButton("◎ ᴘʀᴇᴠɪᴇᴡ", callback_data="preview_menu")
-        ])
+    if user_id in client.admins or user_id == OWNER_ID:
+        api_buttons.append([api_btn("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings")])
+        fallback_buttons.append([InlineKeyboardButton("⚙ sᴇᴛᴛɪɴɢs", callback_data="settings")])
 
     api_buttons.append([
         api_btn("◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ", callback_data="how_to_use", style="primary"),
-        api_btn("❖ ᴄʜᴀɴɴᴇʟs", callback_data="channels_menu", style="primary")
+        api_btn("❖ ᴄʜᴀɴɴᴇʟs", callback_data="channels_menu", style="primary"),
     ])
     api_buttons.append([
-        api_btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close", style="danger")
+        api_btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close", style="danger"),
     ])
 
     fallback_buttons.append([
         InlineKeyboardButton("◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ", callback_data="how_to_use"),
-        InlineKeyboardButton("❖ ᴄʜᴀɴɴᴇʟs", callback_data="channels_menu")
+        InlineKeyboardButton("❖ ᴄʜᴀɴɴᴇʟs", callback_data="channels_menu"),
     ])
     fallback_buttons.append([
-        InlineKeyboardButton("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
+        InlineKeyboardButton("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close"),
     ])
 
-    start_caption = (
-        "<b>↻ ꜰɪʟᴇ sʜᴀʀᴇ ʙᴏᴛ</b>\n\n"
-        "<blockquote>◈ ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴛʜᴇ ꜰɪʟᴇ sʜᴀʀɪɴɢ ᴀᴜᴛᴏᴍᴀᴛɪᴏɴ ʙᴏᴛ, "
-        "ᴍᴀɴᴀɢᴇ ʏᴏᴜʀ ᴘʀᴇꜰᴇʀᴇɴᴄᴇs ꜰʀᴏᴍ ᴛʜᴇ ʙᴜᴛᴛᴏɴs ʙᴇʟᴏᴡ..</blockquote>"
-    )
-
+    start_caption = await _get_home_caption(client, user)
     home_photo = await _pick_random_photo(client, "HOME", "START_PHOTO")
     await _smooth_edit_styled(query, start_caption, api_buttons, fallback_buttons, home_photo)
 
 #===============================================================#
 
-@Client.on_callback_query(filters.regex('^how_to_use$'))
+@Client.on_callback_query(filters.regex("^how_to_use$"))
 async def how_to_use(client: Client, query: CallbackQuery):
     api_buttons = [
         [
             api_btn("⌘ ᴏᴡɴᴇʀ", url="https://t.me/PROAXBI"),
-            api_btn("✦ sᴜᴘᴘᴏʀᴛ", url="https://t.me/INSANEAVII")
+            api_btn("✦ sᴜᴘᴘᴏʀᴛ", url="https://t.me/INSANEAVII"),
         ],
         [
             api_btn("‹ ʙᴀᴄᴋ", callback_data="home", style="primary"),
-            api_btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close", style="danger")
-        ]
+            api_btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close", style="danger"),
+        ],
     ]
 
     fallback_buttons = [
         [
             InlineKeyboardButton("⌘ ᴏᴡɴᴇʀ", url="https://t.me/PROAXBI"),
-            InlineKeyboardButton("✦ sᴜᴘᴘᴏʀᴛ", url="https://t.me/INSANEAVII")
+            InlineKeyboardButton("✦ sᴜᴘᴘᴏʀᴛ", url="https://t.me/INSANEAVII"),
         ],
         [
             InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="home"),
-            InlineKeyboardButton("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
-        ]
+            InlineKeyboardButton("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close"),
+        ],
     ]
 
     caption = (
-        "<b>↻ ◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ ᴛʜɪs ʙᴏᴛ</b>\n\n"
-        "<blockquote>• <b>ꜰᴏʀ ᴜsᴇʀs:</b>\n"
-        "▸ ᴄʟɪᴄᴋ ᴏɴ ᴀɴʏ sʜᴀʀᴇᴅ ꜰɪʟᴇ ᴏʀ ʙᴀᴛᴄʜ ʟɪɴᴋ.\n"
-        "▸ ᴊᴏɪɴ ᴛʜᴇ ʀᴇǫᴜɪʀᴇᴅ ᴄʜᴀɴɴᴇʟ(s) ɪꜰ ᴘʀᴏᴍᴘᴛᴇᴅ.\n"
-        "▸ ᴄʟɪᴄᴋ <b>ᴛʀʏ ᴀɢᴀɪɴ ↻</b> ᴛᴏ ʀᴇᴄᴇɪᴠᴇ ʏᴏᴜʀ ꜰɪʟᴇs ɪɴsᴛᴀɴᴛʟʏ!\n"
-        "▸ ɴᴏ sʜᴏʀᴛᴇɴᴇʀs, ɴᴏ ᴀᴅs — ᴅɪʀᴇᴄᴛ ꜰᴀsᴛ ᴅᴏᴡɴʟᴏᴀᴅ.</blockquote>\n\n"
-        "<blockquote>• <b>ꜰᴏʀ ᴀᴅᴍɪɴs:</b>\n"
-        "▸ sᴇɴᴅ / ꜰᴏʀᴡᴀʀᴅ ᴀɴʏ ꜰɪʟᴇ ᴛᴏ ɢᴇɴᴇʀᴀᴛᴇ ᴀ sʜᴀʀᴇᴀʙʟᴇ ʟɪɴᴋ.\n"
-        "▸ ᴜsᴇ <code>/batch</code> ᴏʀ <code>/genlink</code> ᴛᴏ ᴄʀᴇᴀᴛᴇ ꜰᴏʀᴍᴀᴛᴛᴇᴅ ʙᴀᴛᴄʜ ʟɪɴᴋs.</blockquote>"
+        "<b>◈ ʜᴏᴡ ᴛᴏ ᴜsᴇ ᴘᴏsᴛ ᴇᴅɪᴛᴏʀ</b>\n\n"
+        "<blockquote>"
+        "› <b>sᴛᴇᴘ 1 :</b> ᴀᴅᴅ ᴛʜɪs ʙᴏᴛ ᴀs <b>ᴀᴅᴍɪɴ</b> ɪɴ ʏᴏᴜʀ ᴄʜᴀɴɴᴇʟ ᴡɪᴛʜ <b>ᴇᴅɪᴛ ᴍᴇssᴀɢᴇs</b> ʀɪɢʜᴛs.\n"
+        "› <b>sᴛᴇᴘ 2 :</b> ꜰᴏʀᴡᴀʀᴅ ᴀɴʏ ᴄʜᴀɴɴᴇʟ ᴘᴏsᴛ ʜᴇʀᴇ (ᴏʀ sᴇɴᴅ <code>/edit</code> ᴀɴᴅ ᴀ <code>t.me</code> ʟɪɴᴋ).\n"
+        "› <b>sᴛᴇᴘ 3 :</b> ᴜsᴇ ᴛʜᴇ ᴘᴀɴᴇʟ ᴛᴏ ᴇᴅɪᴛ ᴛᴇxᴛ, ᴄᴀᴘᴛɪᴏɴ, ʙᴀɴɴᴇʀ, ᴏʀ ɪɴʟɪɴᴇ ʙᴜᴛᴛᴏɴs."
+        "</blockquote>\n\n"
+        "<blockquote>"
+        "› <b>ʙᴜᴛᴛᴏɴ ꜰᴏʀᴍᴀᴛ :</b>\n"
+        "<code>Text - https://link</code>\n"
+        "› <b>sᴀᴍᴇ ʀᴏᴡ :</b> <code>Btn 1 - https://a.com | Btn 2 - https://b.com</code>\n"
+        "› <b>ᴄᴏʟᴏʀs :</b> <code>Text - https://link - green</code>\n"
+        "(<code>blue</code>, <code>green</code>, <code>red</code>, <code>grey</code>)"
+        "</blockquote>"
     )
 
     help_photo = await _pick_random_photo(client, "ABOUT", "START_PHOTO")
@@ -380,20 +195,20 @@ async def how_to_use(client: Client, query: CallbackQuery):
 
 #===============================================================#
 
-@Client.on_callback_query(filters.regex('^channels_menu$'))
+@Client.on_callback_query(filters.regex("^channels_menu$"))
 async def channels_menu(client: Client, query: CallbackQuery):
     api_buttons = [
         [
             api_btn("‹ ʙᴀᴄᴋ", callback_data="home", style="primary"),
-            api_btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close", style="danger")
-        ]
+            api_btn("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close", style="danger"),
+        ],
     ]
 
     fallback_buttons = [
         [
             InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="home"),
-            InlineKeyboardButton("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close")
-        ]
+            InlineKeyboardButton("✕ ᴄʟᴏsᴇ ɪᴛ", callback_data="close"),
+        ],
     ]
 
     caption = (
@@ -411,21 +226,24 @@ async def channels_menu(client: Client, query: CallbackQuery):
 
 #===============================================================#
 
-@Client.on_callback_query(filters.regex('^about$'))
+@Client.on_callback_query(filters.regex("^about$"))
 async def about(client: Client, query: CallbackQuery):
     buttons = [
         [InlineKeyboardButton("‹ ʙᴀᴄᴋ", callback_data="home")],
-        [InlineKeyboardButton("✕ ᴄʟᴏsᴇ", callback_data="close")]
+        [InlineKeyboardButton("✕ ᴄʟᴏsᴇ", callback_data="close")],
     ]
 
-    about_text = client.messages.get('ABOUT', 'No About Message').format(
-        owner_id=client.owner,
-        bot_username=client.username,
-        first=query.from_user.first_name,
-        last=query.from_user.last_name,
-        username=None if not query.from_user.username else '@' + query.from_user.username,
-        mention=query.from_user.mention,
-        id=query.from_user.id
+    template = client.messages.get("ABOUT") or MESSAGES.get("ABOUT", "No About Message")
+    user = query.from_user
+    about_text = (
+        template
+        .replace("{owner_id}", str(client.owner))
+        .replace("{bot_username}", str(client.username))
+        .replace("{first}", user.first_name or "")
+        .replace("{last}", user.last_name or "")
+        .replace("{username}", f"@{user.username}" if user.username else "")
+        .replace("{mention}", user.mention)
+        .replace("{id}", str(user.id))
     )
 
     about_photo = await _pick_random_photo(client, "ABOUT", "ABOUT_PHOTO")
@@ -435,7 +253,7 @@ async def about(client: Client, query: CallbackQuery):
             chat_id=query.message.chat.id,
             photo=about_photo,
             caption=about_text,
-            reply_markup=InlineKeyboardMarkup(buttons)
+            reply_markup=InlineKeyboardMarkup(buttons),
         )
         await asyncio.sleep(0.3)
         try:
@@ -445,22 +263,22 @@ async def about(client: Client, query: CallbackQuery):
     else:
         await query.message.edit_text(
             text=about_text,
-            reply_markup=InlineKeyboardMarkup(buttons)
+            reply_markup=InlineKeyboardMarkup(buttons),
         )
 
 #===============================================================#
 
-@Client.on_callback_query(filters.regex('^close$'))
+@Client.on_callback_query(filters.regex("^close$"))
 async def close(client: Client, query: CallbackQuery):
     await query.message.delete()
     try:
         await query.message.reply_to_message.delete()
-    except:
+    except Exception:
         pass
 
 #===============================================================#
 
-@Client.on_message(filters.command('ban'))
+@Client.on_message(filters.command("ban") & filters.private)
 async def ban(client: Client, message: Message):
     if message.from_user.id not in client.admins:
         return await message.reply(client.reply_text)
@@ -469,12 +287,11 @@ async def ban(client: Client, message: Message):
         c = 0
         for user_id in user_ids.split():
             user_id = int(user_id)
-            c = c + 1
+            c += 1
             if user_id in client.admins:
                 continue
             if not await client.mongodb.present_user(user_id):
                 await client.mongodb.add_user(user_id, True)
-                continue
             else:
                 await client.mongodb.ban_user(user_id)
         return await message.reply(f"__{c} users have been banned!__")
@@ -483,7 +300,7 @@ async def ban(client: Client, message: Message):
 
 #===============================================================#
 
-@Client.on_message(filters.command('unban'))
+@Client.on_message(filters.command("unban") & filters.private)
 async def unban(client: Client, message: Message):
     if message.from_user.id not in client.admins:
         return await message.reply(client.reply_text)
@@ -492,12 +309,11 @@ async def unban(client: Client, message: Message):
         c = 0
         for user_id in user_ids.split():
             user_id = int(user_id)
-            c = c + 1
+            c += 1
             if user_id in client.admins:
                 continue
             if not await client.mongodb.present_user(user_id):
                 await client.mongodb.add_user(user_id)
-                continue
             else:
                 await client.mongodb.unban_user(user_id)
         return await message.reply(f"__{c} users have been unbanned!__")
@@ -506,198 +322,7 @@ async def unban(client: Client, message: Message):
 
 #===============================================================#
 
-@Client.on_callback_query(filters.regex('^refer_menu$'))
-async def refer_menu(client: Client, query: CallbackQuery):
-    user_id = query.from_user.id
-    db = client.mongodb
-
-    data = await db.get_refer_data(user_id)
-    credits = data["credits"]
-    referral_count = data["referral_count"]
-
-    bot_username = client.username
-    refer_link = f"https://t.me/{bot_username}?start=ref_{user_id}"
-
-    text = (
-        "<blockquote>✦ ʀᴇꜰᴇʀ & ᴇᴀʀɴ</blockquote>\n\n"
-        f"ʏᴏᴜʀ ʟɪɴᴋ:\n<code>{refer_link}</code>\n\n"
-        "<code>"
-        "ʀᴇꜰᴇʀʀᴀʟs     ᴄʀᴇᴅɪᴛs\n"
-        f"{str(referral_count):<15}{credits}"
-        "</code>\n\n"
-        "✦ 1 ʀᴇꜰᴇʀʀᴀʟ = 20 ᴄʀᴇᴅɪᴛs\n"
-        "✦ 1 ᴄʀᴇᴅɪᴛ = 1 ᴇxᴛʀᴀ ꜰɪʟᴇ"
-    )
-
-    markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton(
-            "sʜᴀʀᴇ",
-            url=f"https://t.me/share/url?url={refer_link}"
-        )],
-        [InlineKeyboardButton("ʜᴏᴍᴇ", callback_data="home")]
-    ])
-
-    try:
-        await query.message.edit_text(text, reply_markup=markup)
-    except Exception:
-        await client.send_message(user_id, text, reply_markup=markup)
-    await query.answer()
-
-#===============================================================#
-
-@Client.on_callback_query(filters.regex('^preview_menu$'))
-async def preview_menu(client: Client, query: CallbackQuery):
-    if query.from_user.id not in client.admins:
-        return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs", show_alert=True)
-
-    text = (
-        "<blockquote>✦ ᴘʀᴇᴠɪᴇᴡ ᴍᴏᴅᴇ</blockquote>\n\n"
-        "sᴇʟᴇᴄᴛ ᴡʜᴀᴛ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ᴘʀᴇᴠɪᴇᴡ:"
-    )
-
-    markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton("ᴡᴀɪᴛ ᴛɪᴍᴇʀ", callback_data="preview_wait")],
-        [InlineKeyboardButton("ʟɪᴍɪᴛ ɴᴜᴅɢᴇ", callback_data="preview_limit")],
-        [InlineKeyboardButton("ʀᴇꜰᴇʀ ᴍᴇɴᴜ", callback_data="refer_menu")],
-        [InlineKeyboardButton("ᴘʟᴀɴs", callback_data="ph_plans")],
-        [InlineKeyboardButton("ʜᴏᴍᴇ", callback_data="home")]
-    ])
-
-    try:
-        await query.message.edit_text(text, reply_markup=markup)
-    except Exception:
-        await client.send_message(query.from_user.id, text, reply_markup=markup)
-    await query.answer()
-
-#===============================================================#
-
-@Client.on_callback_query(filters.regex('^preview_wait$'))
-async def preview_wait(client: Client, query: CallbackQuery):
-    if query.from_user.id not in client.admins:
-        return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs", show_alert=True)
-
-    await query.answer()
-    wait_seconds = await client.mongodb.get_free_wait_seconds()
-    limit = await client.mongodb.get_daily_limit()
-
-    from plugins.premium_hooks import show_wait_timer
-    await show_wait_timer(client, query.from_user.id, wait_seconds, 1, limit)
-
-#===============================================================#
-
-@Client.on_callback_query(filters.regex('^preview_limit$'))
-async def preview_limit(client: Client, query: CallbackQuery):
-    if query.from_user.id not in client.admins:
-        return await query.answer("✗ ᴏɴʟʏ ᴀᴅᴍɪɴs", show_alert=True)
-
-    await query.answer()
-    limit = await client.mongodb.get_daily_limit()
-
-    from plugins.premium_hooks import send_limit_nudge
-    await send_limit_nudge(client, query.from_user.id, limit, limit)
-
-#===============================================================#
-
-@Client.on_callback_query(filters.regex(r'^getfiles#'))
-async def handle_get_files_unlock(client: Client, query: CallbackQuery):
-    from helper.helper_func import handle_get_files_unlock as _handler
-    await _handler(client, query)
-
-#===============================================================#
-
-FEATURE_INFO = {
-    "settings":     "sᴇᴛᴛɪɴɢs — ᴄᴏɴꜰɪɢᴜʀᴇ ꜰsᴜʙ, ᴅʙ ᴄʜᴀɴɴᴇʟs, ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇ & ᴍᴏʀᴇ",
-    "preview":      "ᴘʀᴇᴠɪᴇᴡ — sᴇᴇ ʜᴏᴡ ᴡᴀɪᴛ ᴛɪᴍᴇʀ & ʟɪᴍɪᴛ ɴᴜᴅɢᴇ ʟᴏᴏᴋ ꜰᴏʀ ᴜsᴇʀs",
-    "db":           "ᴅʙ ᴄʜᴀɴɴᴇʟs — ᴍᴀɴᴀɢᴇ ꜰɪʟᴇ sᴛᴏʀᴀɢᴇ ᴄʜᴀɴɴᴇʟs",
-    "admins":       "ᴀᴅᴍɪɴs — ᴀᴅᴅ ᴏʀ ʀᴇᴍᴏᴠᴇ ʙᴏᴛ ᴀᴅᴍɪɴs",
-    "photos":       "ᴘʜᴏᴛᴏs — ᴍᴀɴᴀɢᴇ ʀᴀɴᴅᴏᴍ ᴘʜᴏᴛᴏ ᴘᴏᴏʟs ꜰᴏʀ ᴇᴠᴇʀʏ sᴇᴄᴛɪᴏɴ",
-    "texts":        "ᴛᴇxᴛs — ᴇᴅɪᴛ sᴛᴀʀᴛ, ꜰsᴜʙ, ᴀʙᴏᴜᴛ & ʀᴇᴘʟʏ ᴍᴇssᴀɢᴇs",
-    "postmanager":  "ᴘᴏsᴛ ᴍᴀɴᴀɢᴇʀ — ᴀᴜᴛᴏ-ᴅᴇᴛᴇᴄᴛ & ᴘᴏsᴛ ꜰɪʟᴇs ᴛᴏ ᴄʜᴀɴɴᴇʟs",
-    "broadcast":    "ʙʀᴏᴀᴅᴄᴀsᴛ — sᴇɴᴅ ᴍᴇssᴀɢᴇ ᴛᴏ ᴀʟʟ ʙᴏᴛ ᴜsᴇʀs",
-}
-
-@Client.on_callback_query(filters.regex('^help_page_1$'))
-async def help_page_1(client: Client, query: CallbackQuery):
-    buttons = [
-        [InlineKeyboardButton("sᴇᴛᴛɪɴɢs", callback_data="locked_feature#settings")],
-        [InlineKeyboardButton("ᴘʀᴇᴠɪᴇᴡ", callback_data="locked_feature#preview")],
-        [InlineKeyboardButton("ᴅʙ ᴄʜᴀɴɴᴇʟs", callback_data="locked_feature#db")],
-        [InlineKeyboardButton("ᴀᴅᴍɪɴs", callback_data="locked_feature#admins")],
-        [InlineKeyboardButton("ᴘʜᴏᴛᴏs", callback_data="locked_feature#photos")],
-        [InlineKeyboardButton("ᴛᴇxᴛs", callback_data="locked_feature#texts")],
-        [InlineKeyboardButton("ᴘᴏsᴛ ᴍᴀɴᴀɢᴇʀ", callback_data="locked_feature#postmanager")],
-        [InlineKeyboardButton("ʙʀᴏᴀᴅᴄᴀsᴛ", callback_data="locked_feature#broadcast")],
-        [InlineKeyboardButton("ʙᴀᴄᴋ", callback_data="home"), InlineKeyboardButton("ʜᴏᴍᴇ", callback_data="home")]
-    ]
-
-    text = (
-        "<blockquote>✦ ʙᴏᴛ ꜰᴇᴀᴛᴜʀᴇs</blockquote>\n"
-        "›› ᴛᴀᴘ ᴀɴʏ ꜰᴇᴀᴛᴜʀᴇ ᴛᴏ sᴇᴇ ᴡʜᴀᴛ ɪᴛ ᴅᴏᴇs"
-    )
-
-    try:
-        await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(buttons))
-    except Exception:
-        await client.send_message(query.from_user.id, text, reply_markup=InlineKeyboardMarkup(buttons))
-    await query.answer()
-
-
-@Client.on_callback_query(filters.regex(r'^locked_feature#(\w+)$'))
-async def locked_feature(client: Client, query: CallbackQuery):
-    key = query.data.split("#", 1)[1]
-    desc = FEATURE_INFO.get(key, "")
-    await query.answer(
-        f"✦ {desc}\n\n›› ꜰᴏʀ ᴏᴡɴᴇʀ & ᴀᴅᴍɪɴs ᴏɴʟʏ, ᴄᴏɴᴛᴀᴄᴛ ᴏᴡɴᴇʀ ꜰᴏʀ ᴀᴄᴄᴇss",
-        show_alert=True
-    )
-
-#===============================================================#
-
-@Client.on_callback_query(filters.regex('^my_profile$'))
-async def my_profile(client: Client, query: CallbackQuery):
-    user_id = query.from_user.id
-    db = client.mongodb
-
-    is_pro = await db.is_pro(user_id)
-    plan_status = "✓ ᴘʀᴇᴍɪᴜᴍ" if is_pro else "✗ ꜰʀᴇᴇ"
-
-    expiry_text = "ɴᴇᴠᴇʀ (ʟɪꜰᴇᴛɪᴍᴇ)"
-    if is_pro:
-        expiry = await db.get_expiry_date(user_id)
-        if expiry:
-            expiry_text = expiry.strftime("%d %b %Y")
-
-    used = await db.get_daily_usage(user_id)
-    limit = await db.get_daily_limit()
-    usage_text = "ᴜɴʟɪᴍɪᴛᴇᴅ" if is_pro else f"{used}/{limit}"
-
-    refer_data = await db.get_refer_data(user_id)
-    credits = refer_data["credits"]
-    referral_count = refer_data["referral_count"]
-
-    text = (
-        "<blockquote>✦ ʏᴏᴜʀ ᴘʀᴏꜰɪʟᴇ</blockquote>\n\n"
-        f"›› ᴘʟᴀɴ: {plan_status}\n"
-        f"›› ᴇxᴘɪʀʏ: {expiry_text}\n"
-        f"›› ᴛᴏᴅᴀʏ'ꜱ ᴜꜱᴀɢᴇ: {usage_text}\n"
-        f"›› ʀᴇꜰᴇʀʀᴀʟꜱ: {referral_count}\n"
-        f"›› ᴄʀᴇᴅɪᴛꜱ: {credits}"
-    )
-
-    buttons = [
-        [InlineKeyboardButton("ᴘʀᴇᴍɪᴜᴍ", callback_data="ph_plans")],
-        [InlineKeyboardButton("ʜᴏᴍᴇ", callback_data="home")]
-    ]
-
-    try:
-        await query.message.edit_text(text, reply_markup=InlineKeyboardMarkup(buttons))
-    except Exception:
-        await client.send_message(user_id, text, reply_markup=InlineKeyboardMarkup(buttons))
-    await query.answer()
-
-#===============================================================#
-
-@Client.on_message(filters.command('cleanupusers') & filters.private)
+@Client.on_message(filters.command("cleanupusers") & filters.private)
 async def cleanup_users_command(client: Client, message: Message):
     if message.from_user.id not in client.admins:
         return await message.reply(client.reply_text)

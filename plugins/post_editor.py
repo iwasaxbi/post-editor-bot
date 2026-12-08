@@ -148,6 +148,17 @@ def _safe_preview(raw_html: str, limit: int = 220) -> str:
     return html.escape(plain) if plain else "(empty)"
 
 
+def _format_edit_error(err: str) -> str:
+    low = (err or "").lower()
+    if "message_id_invalid" in low:
+        return (
+            "ᴛᴇʟᴇɢʀᴀᴍ ʀᴇᴊᴇᴄᴛᴇᴅ ᴛʜɪs ᴘᴏsᴛ (<code>MESSAGE_ID_INVALID</code>). "
+            "ꜰᴏʀᴡᴀʀᴅᴇᴅ ᴘᴏsᴛs ᴏʀ ᴅᴇʟᴇᴛᴇᴅ ᴘᴏsᴛs ᴄᴀɴɴᴏᴛ ʙᴇ ᴇᴅɪᴛᴇᴅ — "
+            "sᴇɴᴅ ᴛʜᴇ ᴅɪʀᴇᴄᴛ <code>t.me/c/...</code> ʟɪɴᴋ ᴏꜰ ᴀɴ ᴏʀɪɢɪɴᴀʟ ᴄʜᴀɴɴᴇʟ ᴘᴏsᴛ."
+        )
+    return f"ᴇʀʀᴏʀ: <code>{html.escape(err)}</code>"
+
+
 def _panel_text(session: dict, status: str = "") -> str:
     post_type = "ᴍᴇᴅɪᴀ ᴘᴏsᴛ" if session["is_media"] else "ᴛᴇxᴛ ᴘᴏsᴛ"
     body = (
@@ -266,6 +277,18 @@ async def _lock_target_post(client: Client, message: Message, session: dict) -> 
             return False
     except Exception as e:
         await message.reply(f"<b>✕ ᴄᴏᴜʟᴅ ɴᴏᴛ ꜰᴇᴛᴄʜ ᴘᴏsᴛ:</b> <code>{html.escape(str(e))}</code>")
+        return False
+
+    # Telegram does not allow editing forwarded posts, service messages, polls, or stickers
+    if getattr(target_msg, "forward_date", None) or getattr(target_msg, "forward_from_chat", None) or getattr(target_msg, "forward_sender_name", None):
+        await message.reply(
+            "<b>✕ ᴛᴇʟᴇɢʀᴀᴍ ᴅᴏᴇs ɴᴏᴛ ᴀʟʟᴏᴡ ᴇᴅɪᴛɪɴɢ ꜰᴏʀᴡᴀʀᴅᴇᴅ ᴘᴏsᴛs.</b>\n"
+            "› ᴘᴏsᴛ ɪᴛ ᴅɪʀᴇᴄᴛʟʏ (ᴡɪᴛʜᴏᴜᴛ ꜰᴏʀᴡᴀʀᴅ ᴛᴀɢ) ᴏʀ sᴇɴᴅ ᴛʜᴇ ᴏʀɪɢɪɴᴀʟ <code>t.me</code> ʟɪɴᴋ."
+        )
+        return False
+
+    if getattr(target_msg, "service", None) or getattr(target_msg, "poll", None) or getattr(target_msg, "sticker", None):
+        await message.reply("<b>✕ ᴛʜɪs ᴍᴇssᴀɢᴇ ᴛʏᴘᴇ ᴄᴀɴɴᴏᴛ ʙᴇ ᴇᴅɪᴛᴇᴅ.</b>")
         return False
 
     session.update({
@@ -503,7 +526,7 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
             await _refresh_panel(query.message.chat.id, session, status="ᴘᴏsᴛ ᴀʟʀᴇᴀᴅʏ ʜᴀs ɴᴏ ʙᴜᴛᴛᴏɴs.")
         else:
             await query.answer("Failed", show_alert=True)
-            await _refresh_panel(query.message.chat.id, session, status=f"ᴇʀʀᴏʀ: <code>{html.escape(err)}</code>")
+            await _refresh_panel(query.message.chat.id, session, status=_format_edit_error(err))
 
     elif action == "apply":
         pending = session.get("pending")
@@ -560,7 +583,7 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
             await _refresh_panel(query.message.chat.id, session, status="ɴᴏ ᴄʜᴀɴɢᴇs ᴅᴇᴛᴇᴄᴛᴇᴅ.")
         else:
             await query.answer("Failed", show_alert=True)
-            await _refresh_panel(query.message.chat.id, session, status=f"ᴇʀʀᴏʀ: <code>{html.escape(err)}</code>")
+            await _refresh_panel(query.message.chat.id, session, status=_format_edit_error(err))
 
     elif action == "back":
         session["state"] = "ready"

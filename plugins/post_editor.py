@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 from pyrogram import Client, filters
 from pyrogram.enums import ChatMemberStatus, ChatType
-from pyrogram.types import Message, CallbackQuery
+from pyrogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 
 from config import OWNER_ID
 from helper.helper_func import force_sub
@@ -125,6 +125,22 @@ def _parse_buttons_input(raw_text: str) -> tuple[list[list[dict]] | None, str]:
     return keyboard, ""
 
 
+def _to_pyrogram_markup(keyboard: list[list[dict]] | None) -> InlineKeyboardMarkup | None:
+    if not keyboard:
+        return None
+    rows = []
+    for row in keyboard:
+        pyro_row = []
+        for btn in row:
+            if btn.get("url"):
+                pyro_row.append(InlineKeyboardButton(btn["text"], url=btn["url"]))
+            elif btn.get("callback_data"):
+                pyro_row.append(InlineKeyboardButton(btn["text"], callback_data=btn["callback_data"]))
+        if pyro_row:
+            rows.append(pyro_row)
+    return InlineKeyboardMarkup(rows) if rows else None
+
+
 def _extract_existing_keyboard(msg: Message) -> list[list[dict]] | None:
     if not msg or not msg.reply_markup or not getattr(msg.reply_markup, "inline_keyboard", None):
         return None
@@ -153,8 +169,8 @@ def _format_edit_error(err: str) -> str:
     if "message_id_invalid" in low:
         return (
             "ᴛᴇʟᴇɢʀᴀᴍ ʀᴇᴊᴇᴄᴛᴇᴅ ᴛʜɪs ᴘᴏsᴛ (<code>MESSAGE_ID_INVALID</code>). "
-            "ꜰᴏʀᴡᴀʀᴅᴇᴅ ᴘᴏsᴛs ᴏʀ ᴅᴇʟᴇᴛᴇᴅ ᴘᴏsᴛs ᴄᴀɴɴᴏᴛ ʙᴇ ᴇᴅɪᴛᴇᴅ — "
-            "sᴇɴᴅ ᴛʜᴇ ᴅɪʀᴇᴄᴛ <code>t.me/c/...</code> ʟɪɴᴋ ᴏꜰ ᴀɴ ᴏʀɪɢɪɴᴀʟ ᴄʜᴀɴɴᴇʟ ᴘᴏsᴛ."
+            "ᴇɴsᴜʀᴇ ᴛʜᴇ ᴘᴏsᴛ ɪs ᴀɴ ᴏʀɪɢɪɴᴀʟ (ɴᴏɴ-ꜰᴏʀᴡᴀʀᴅᴇᴅ) ᴘᴏsᴛ ɪɴ ᴛʜɪs ᴄʜᴀɴɴᴇʟ "
+            "ᴀɴᴅ ɴᴏᴛ ᴘᴀʀᴛ ᴏꜰ ᴀ ᴅᴇʟᴇᴛᴇᴅ ᴏʀ sᴇʀᴠɪᴄᴇ ᴍᴇssᴀɢᴇ."
         )
     return f"ᴇʀʀᴏʀ: <code>{html.escape(err)}</code>"
 
@@ -280,7 +296,12 @@ async def _lock_target_post(client: Client, message: Message, session: dict) -> 
         return False
 
     # Telegram does not allow editing forwarded posts, service messages, polls, or stickers
-    if getattr(target_msg, "forward_date", None) or getattr(target_msg, "forward_from_chat", None) or getattr(target_msg, "forward_sender_name", None):
+    if (
+        getattr(target_msg, "forward_origin", None)
+        or getattr(target_msg, "forward_date", None)
+        or getattr(target_msg, "forward_from_chat", None)
+        or getattr(target_msg, "forward_sender_name", None)
+    ):
         await message.reply(
             "<b>✕ ᴛᴇʟᴇɢʀᴀᴍ ᴅᴏᴇs ɴᴏᴛ ᴀʟʟᴏᴡ ᴇᴅɪᴛɪɴɢ ꜰᴏʀᴡᴀʀᴅᴇᴅ ᴘᴏsᴛs.</b>\n"
             "› ᴘᴏsᴛ ɪᴛ ᴅɪʀᴇᴄᴛʟʏ (ᴡɪᴛʜᴏᴜᴛ ꜰᴏʀᴡᴀʀᴅ ᴛᴀɢ) ᴏʀ sᴇɴᴅ ᴛʜᴇ ᴏʀɪɢɪɴᴀʟ <code>t.me</code> ʟɪɴᴋ."
@@ -515,6 +536,16 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
 
     elif action == "confirm_clear_btns":
         ok, err = await edit_channel_reply_markup(session["chat_id"], session["msg_id"], [])
+        if not ok and "message_id_invalid" in err.lower():
+            try:
+                await client.edit_message_reply_markup(session["chat_id"], session["msg_id"], reply_markup=None)
+                ok, err = True, ""
+            except Exception as pyro_err:
+                client.LOGGER(__name__, client.name).warning(
+                    f"Clear buttons failed chat={session['chat_id']} msg={session['msg_id']} api={err} pyro={pyro_err}"
+                )
+                err = str(pyro_err)
+
         session["state"] = "ready"
         session["pending"] = None
         if ok:
@@ -546,17 +577,59 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
                 ok, err = await edit_channel_caption(
                     session["chat_id"], session["msg_id"], new_text, keyboard=session["keyboard"]
                 )
+                if not ok and "message_id_invalid" in err.lower():
+                    try:
+                        await client.edit_message_caption(
+                            session["chat_id"],
+                            session["msg_id"],
+                            caption=new_text,
+                            reply_markup=_to_pyrogram_markup(session["keyboard"]),
+                        )
+                        ok, err = True, ""
+                    except Exception as pyro_err:
+                        client.LOGGER(__name__, client.name).warning(
+                            f"Edit caption failed chat={session['chat_id']} msg={session['msg_id']} api={err} pyro={pyro_err}"
+                        )
+                        err = str(pyro_err)
                 if ok:
                     session["caption"] = new_text
             else:
                 ok, err = await edit_channel_text(
                     session["chat_id"], session["msg_id"], new_text, keyboard=session["keyboard"]
                 )
+                if not ok and "message_id_invalid" in err.lower():
+                    try:
+                        await client.edit_message_text(
+                            session["chat_id"],
+                            session["msg_id"],
+                            text=new_text,
+                            reply_markup=_to_pyrogram_markup(session["keyboard"]),
+                            disable_web_page_preview=True,
+                        )
+                        ok, err = True, ""
+                    except Exception as pyro_err:
+                        client.LOGGER(__name__, client.name).warning(
+                            f"Edit text failed chat={session['chat_id']} msg={session['msg_id']} api={err} pyro={pyro_err}"
+                        )
+                        err = str(pyro_err)
             status_msg = "ᴛᴇxᴛ / ᴄᴀᴘᴛɪᴏɴ ᴜᴘᴅᴀᴛᴇᴅ."
 
         elif p_type == "btns":
             keyboard = pending["keyboard"]
             ok, err = await edit_channel_reply_markup(session["chat_id"], session["msg_id"], keyboard)
+            if not ok and "message_id_invalid" in err.lower():
+                try:
+                    await client.edit_message_reply_markup(
+                        session["chat_id"],
+                        session["msg_id"],
+                        reply_markup=_to_pyrogram_markup(keyboard),
+                    )
+                    ok, err = True, ""
+                except Exception as pyro_err:
+                    client.LOGGER(__name__, client.name).warning(
+                        f"Edit buttons failed chat={session['chat_id']} msg={session['msg_id']} api={err} pyro={pyro_err}"
+                    )
+                    err = str(pyro_err)
             if ok:
                 session["keyboard"] = keyboard
             status_msg = "ʙᴜᴛᴛᴏɴs ᴜᴘᴅᴀᴛᴇᴅ."
@@ -570,6 +643,10 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
                 caption=session["caption"],
                 keyboard=session["keyboard"],
             )
+            if not ok:
+                client.LOGGER(__name__, client.name).warning(
+                    f"Edit banner failed chat={session['chat_id']} msg={session['msg_id']} api={err}"
+                )
             status_msg = "ʙᴀɴɴᴇʀ ᴜᴘᴅᴀᴛᴇᴅ."
 
         session["state"] = "ready"

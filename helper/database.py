@@ -17,6 +17,7 @@ class MongoDB:
             instance.premium_users = instance.db['pros']
             instance.fsub_status = instance.db['fsub_status']
             instance.request_sub = instance.db['request_sub']
+            instance.scheduled_posts = instance.db["scheduled_posts"]
             cls._instances[(uri, db_name)] = instance
         return cls._instances[(uri, db_name)]
 
@@ -53,6 +54,8 @@ class MongoDB:
         await self.request_sub.create_index([("user_id", 1), ("channel_id", 1)], unique=True)
         await self.request_sub.create_index([("status", 1)])
         await self.request_sub.create_index([("submitted_at", -1)])
+        await self.scheduled_posts.create_index([("status", 1), ("scheduled_time_utc", 1)])
+        await self.scheduled_posts.create_index([("admin_id", 1), ("status", 1)])
 
     async def set_channels(self, channels: list[int]):
         await self.settings_data.update_one({"_id": "global_channels"}, {"$set": {"channels": channels}}, upsert=True)
@@ -672,3 +675,65 @@ class MongoDB:
         if bad_ids:
             await self.user_data.delete_many({"_id": {"$in": bad_ids}})
         return len(bad_ids)
+
+    # ============================================================
+    # SCHEDULED POSTS (Restart-Proof Post Scheduler)
+    # ============================================================
+    async def create_scheduled_post(self, job_doc: dict) -> str:
+        await self.scheduled_posts.insert_one(job_doc)
+        return job_doc["job_id"]
+
+    async def get_scheduled_post(self, job_id: str) -> dict | None:
+        return await self.scheduled_posts.find_one({"job_id": job_id})
+
+    async def get_pending_scheduled_posts(self, skip: int = 0, limit: int = 5) -> list[dict]:
+        cursor = (
+            self.scheduled_posts.find({"status": "pending"})
+            .sort("scheduled_time_utc", 1)
+            .skip(skip)
+            .limit(limit)
+        )
+        return [doc async for doc in cursor]
+
+    async def count_pending_scheduled_posts(self) -> int:
+        return await self.scheduled_posts.count_documents({"status": "pending"})
+
+    async def get_due_scheduled_posts(self, now_utc: datetime) -> list[dict]:
+        cursor = self.scheduled_posts.find({
+            "status": "pending",
+            "scheduled_time_utc": {"$lte": now_utc},
+        }).sort("scheduled_time_utc", 1)
+        return [doc async for doc in cursor]
+
+    async def update_scheduled_post(self, job_id: str, updates: dict):
+        await self.scheduled_posts.update_one(
+            {"job_id": job_id},
+            {"$set": {**updates, "updated_at": datetime.utcnow()}},
+        )
+
+    async def delete_scheduled_post(self, job_id: str) -> bool:
+        res = await self.scheduled_posts.delete_one({"job_id": job_id})
+        return res.deleted_count > 0
+
+    async def get_saved_schedule_channels(self) -> dict:
+        """Returns {str(chat_id): title} of channels previously used for scheduling."""
+        doc = await self.settings_data.find_one({"_id": "schedule_channels"})
+        return doc.get("channels", {}) if doc else {}
+
+    async def add_saved_schedule_channel(self, chat_id: int, title: str):
+        channels = await self.get_saved_schedule_channels()
+        channels[str(chat_id)] = title
+        await self.settings_data.update_one(
+            {"_id": "schedule_channels"},
+            {"$set": {"channels": channels}},
+            upsert=True,
+        )
+
+    async def remove_saved_schedule_channel(self, chat_id: int):
+        channels = await self.get_saved_schedule_channels()
+        channels.pop(str(chat_id), None)
+        await self.settings_data.update_one(
+            {"_id": "schedule_channels"},
+            {"$set": {"channels": channels}},
+            upsert=True,
+        )

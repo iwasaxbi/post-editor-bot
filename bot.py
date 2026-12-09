@@ -7,7 +7,9 @@ from pyrogram.types import BotCommand, BotCommandScopeDefault, BotCommandScopeCh
 
 from plugins import web_server
 from config import LOGGER, PORT, OWNER_ID, SHORT_URL, SHORT_API, SHORT_TUT
+import asyncio
 from helper import MongoDB
+from helper.scheduler_worker import scheduler_loop
 
 version = "v1.0.0"
 
@@ -56,6 +58,7 @@ class Bot(Client):
         self.db_channels = {}
         self.primary_db_channel = db
         self.db_channel = None
+        self._scheduler_task = None
 
     async def start(self):
         self.LOGGER(__name__, self.name).info(f"PROCESS PID: {os.getpid()}")
@@ -177,6 +180,8 @@ class Bot(Client):
         else:
             self.db_channel = None
 
+        await self.mongodb.create_indexes()
+        self._scheduler_task = asyncio.create_task(scheduler_loop(self, interval_sec=30))
         self.LOGGER(__name__, self.name).info("Bot Started!!")
 
         # Restart notification to owner
@@ -197,6 +202,8 @@ class Bot(Client):
                 BotCommand("cancel", "✕ ᴄᴀɴᴄᴇʟ ᴇᴅɪᴛᴏʀ"),
             ]
             admin_commands = user_commands + [
+                BotCommand("schedule", "⏰ sᴄʜᴇᴅᴜʟᴇ ɴᴇᴡ ᴘᴏsᴛ"),
+                BotCommand("scheduled", "📋 ᴠɪᴇᴡ sᴄʜᴇᴅᴜʟᴇᴅ ǫᴜᴇᴜᴇ"),
                 BotCommand("broadcast", "› ʙʀᴏᴀᴅᴄᴀsᴛ ᴍᴇssᴀɢᴇ"),
                 BotCommand("pbroadcast", "› ᴘɪɴɴᴇᴅ ʙʀᴏᴀᴅᴄᴀsᴛ"),
                 BotCommand("users", "✦ ᴛᴏᴛᴀʟ ʙᴏᴛ ᴜsᴇʀs"),
@@ -215,6 +222,8 @@ class Bot(Client):
             self.LOGGER(__name__, self.name).warning(f"Failed to set bot commands: {e}")
 
     async def stop(self, *args):
+        if getattr(self, "_scheduler_task", None):
+            self._scheduler_task.cancel()
         await super().stop()
         self.LOGGER(__name__, self.name).info("Bot stopped.")
 

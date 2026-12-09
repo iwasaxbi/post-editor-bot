@@ -202,6 +202,9 @@ def _panel_keyboard() -> list[list[dict]]:
             api_btn("✕ ᴄʟᴇᴀʀ ʙᴜᴛᴛᴏɴs", callback_data="pe:clear_btns", style="danger"),
         ],
         [
+            api_btn("⏰ sᴄʜᴇᴅᴜʟᴇ ᴘᴏsᴛ", callback_data="pe:schedule", style="success"),
+        ],
+        [
             api_btn("↻ ᴄʜᴀɴɢᴇ ᴘᴏsᴛ", callback_data="pe:reselect", style="primary"),
             api_btn("✕ ᴄʟᴏsᴇ", callback_data="pe:close", style="danger"),
         ],
@@ -661,6 +664,42 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
         else:
             await query.answer("Failed", show_alert=True)
             await _refresh_panel(query.message.chat.id, session, status=_format_edit_error(err))
+
+    elif action == "schedule":
+        if user_id != OWNER_ID and user_id not in getattr(client, "admins", []):
+            return await query.answer("Only bot admins can schedule posts.", show_alert=True)
+        await query.answer()
+        try:
+            target_msg = await client.get_messages(session["chat_id"], session["msg_id"])
+        except Exception:
+            target_msg = None
+
+        media_type, media_file_id, cap = None, None, session.get("caption", "")
+        if target_msg:
+            if target_msg.photo:
+                media_type, media_file_id = "photo", target_msg.photo.file_id
+            elif target_msg.video:
+                media_type, media_file_id = "video", target_msg.video.file_id
+            elif target_msg.document:
+                media_type, media_file_id = "document", target_msg.document.file_id
+            cap = (
+                target_msg.caption.html if target_msg.caption
+                else (target_msg.text.html if target_msg.text else cap)
+            )
+
+        from plugins.scheduler import start_schedule_from_editor
+        await start_schedule_from_editor(
+            client=client,
+            user_id=user_id,
+            chat_id=query.message.chat.id,
+            panel_msg_id=query.message.id,
+            target_chat_id=session["chat_id"],
+            target_title=session["chat_title"],
+            media_type=media_type,
+            media_file_id=media_file_id,
+            caption=cap,
+            reply_markup=session.get("keyboard"),
+        )
 
     elif action == "back":
         session["state"] = "ready"

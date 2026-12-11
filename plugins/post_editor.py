@@ -18,9 +18,9 @@ from helper.bot_api import (
     edit_channel_caption,
     edit_channel_media,
 )
+from helper.scheduler_worker import _send_to_single_channel
 
 # In-memory session store per user
-# {user_id: {state, chat_id, msg_id, chat_title, is_media, caption, keyboard, pending, panel_msg_id, ts}}
 _SESSIONS: dict[int, dict] = {}
 _SESSION_TTL = 900  # 15 minutes
 
@@ -69,9 +69,13 @@ def _new_session(panel_msg_id: int | None = None, state: str = "await_target") -
         "msg_id": None,
         "chat_title": "",
         "is_media": False,
+        "media_type": None,
+        "media_file_id": None,
+        "text": "",
         "caption": "",
         "keyboard": None,
         "pending": None,
+        "repost_draft": None,
         "panel_msg_id": panel_msg_id,
         "ts": time.monotonic(),
     }
@@ -157,6 +161,33 @@ def _extract_existing_keyboard(msg: Message) -> list[list[dict]] | None:
     return rows or None
 
 
+def _extract_media_info(msg: Message) -> tuple[str | None, str | None]:
+    if not msg:
+        return None, None
+    if msg.photo:
+        return "photo", msg.photo.file_id
+    if msg.video:
+        return "video", msg.video.file_id
+    if msg.document:
+        return "document", msg.document.file_id
+    return None, None
+
+
+def _get_forward_channel_info(message: Message) -> tuple[int | None, int | None]:
+    """Modern Pyrogram 2.3+ forward_origin extractor with legacy fallback."""
+    origin = getattr(message, "forward_origin", None)
+    if origin is not None:
+        chat = getattr(origin, "chat", None)
+        mid = getattr(origin, "message_id", None)
+        if chat and getattr(chat, "type", None) == ChatType.CHANNEL and mid:
+            return chat.id, mid
+    fwd_chat = getattr(message, "forward_from_chat", None)
+    fwd_mid = getattr(message, "forward_from_message_id", None)
+    if fwd_chat and getattr(fwd_chat, "type", None) == ChatType.CHANNEL and fwd_mid:
+        return fwd_chat.id, fwd_mid
+    return None, None
+
+
 def _safe_preview(raw_html: str, limit: int = 220) -> str:
     plain = re.sub(r"<[^>]+>", "", raw_html or "").strip()
     if len(plain) > limit:
@@ -168,9 +199,9 @@ def _format_edit_error(err: str) -> str:
     low = (err or "").lower()
     if "message_id_invalid" in low:
         return (
-            "ᴛᴇʟᴇɢʀᴀᴍ ʀᴇᴊᴇᴄᴛᴇᴅ ᴛʜɪs ᴘᴏsᴛ (<code>MESSAGE_ID_INVALID</code>). "
-            "ᴇɴsᴜʀᴇ ᴛʜᴇ ᴘᴏsᴛ ɪs ᴀɴ ᴏʀɪɢɪɴᴀʟ (ɴᴏɴ-ꜰᴏʀᴡᴀʀᴅᴇᴅ) ᴘᴏsᴛ ɪɴ ᴛʜɪs ᴄʜᴀɴɴᴇʟ "
-            "ᴀɴᴅ ɴᴏᴛ ᴘᴀʀᴛ ᴏꜰ ᴀ ᴅᴇʟᴇᴛᴇᴅ ᴏʀ sᴇʀᴠɪᴄᴇ ᴍᴇssᴀɢᴇ."
+            "ᴛᴇʟᴇɢʀᴀᴍ ʙʟᴏᴄᴋᴇᴅ ɪɴ-ᴘʟᴀᴄᴇ ᴇᴅɪᴛ (<code>MESSAGE_ID_INVALID</code>). "
+            "ᴘᴏsᴛs sᴇɴᴛ ʙʏ ᴀɴᴏᴛʜᴇʀ ʙᴏᴛ ᴄᴀɴɴᴏᴛ ʙᴇ ᴇᴅɪᴛᴇᴅ ᴅɪʀᴇᴄᴛʟʏ — "
+            "ᴜsᴇ <b>↻ ʀᴇᴘᴏsᴛ &amp; ʀᴇᴘʟᴀᴄᴇ</b> ʙᴇʟᴏᴡ."
         )
     return f"ᴇʀʀᴏʀ: <code>{html.escape(err)}</code>"
 
@@ -211,6 +242,26 @@ def _panel_keyboard() -> list[list[dict]]:
     ]
 
 
+async def _offer_repost_prompt(chat_id: int, msg_id: int, session: dict, err: str):
+    text = (
+        "<b>⚠ ɪɴ-ᴘʟᴀᴄᴇ ᴇᴅɪᴛ ʙʟᴏᴄᴋᴇᴅ ʙʏ ᴛᴇʟᴇɢʀᴀᴍ</b>\n\n"
+        "<blockquote>"
+        f"› <b>ᴄʜᴀɴɴᴇʟ :</b> {html.escape(session['chat_title'])}\n"
+        f"› <b>ᴘᴏsᴛ ɪᴅ :</b> <code>{session['msg_id']}</code>\n"
+        f"› <b>ʀᴇᴀsᴏɴ :</b> <code>{html.escape(err)}</code>\n\n"
+        "✦ ᴛᴇʟᴇɢʀᴀᴍ ᴅᴏᴇs ɴᴏᴛ ᴀʟʟᴏᴡ ᴇᴅɪᴛɪɴɢ ᴘᴏsᴛs sᴇɴᴛ ʙʏ ᴀɴᴏᴛʜᴇʀ ʙᴏᴛ.\n"
+        "› ᴛᴀᴘ <b>↻ ʀᴇᴘᴏsᴛ &amp; ʀᴇᴘʟᴀᴄᴇ</b> ᴛᴏ ᴘᴜʙʟɪsʜ ᴛʜᴇ ᴜᴘᴅᴀᴛᴇᴅ ᴘᴏsᴛ ꜰʀᴏᴍ ᴛʜɪs ʙᴏᴛ &amp; ᴅᴇʟᴇᴛᴇ ᴛʜᴇ ᴏʟᴅ ᴏɴᴇ."
+        "</blockquote>"
+    )
+    kb = [
+        [
+            api_btn("↻ ʀᴇᴘᴏsᴛ & ʀᴇᴘʟᴀᴄᴇ", callback_data="pe:repost_replace", style="success"),
+            api_btn("‹ ʙᴀᴄᴋ", callback_data="pe:back", style="danger"),
+        ]
+    ]
+    await edit_styled_text(chat_id, msg_id, text, kb)
+
+
 async def _verify_permissions(client: Client, chat_id: int | str, user_id: int) -> tuple[bool, int | None, str, str]:
     try:
         chat = await client.get_chat(chat_id)
@@ -248,10 +299,11 @@ async def _verify_permissions(client: Client, chat_id: int | str, user_id: int) 
 
 
 async def _resolve_target(message: Message) -> tuple[int | str | None, int | None, str]:
-    if message.forward_from_chat and message.forward_from_message_id:
-        return message.forward_from_chat.id, message.forward_from_message_id, ""
+    fwd_chat_id, fwd_msg_id = _get_forward_channel_info(message)
+    if fwd_chat_id and fwd_msg_id:
+        return fwd_chat_id, fwd_msg_id, ""
 
-    if message.forward_sender_name or message.forward_date:
+    if getattr(message, "forward_origin", None) or getattr(message, "forward_sender_name", None):
         return None, None, "ꜰᴏʀᴡᴀʀᴅ ʜᴇᴀᴅᴇʀs ᴀʀᴇ ʜɪᴅᴅᴇɴ. sᴇɴᴅ ᴛʜᴇ <b>ᴛ.ᴍᴇ ᴘᴏsᴛ ʟɪɴᴋ</b> ɪɴsᴛᴇᴀᴅ."
 
     text = (message.text or message.caption or "").strip()
@@ -298,7 +350,6 @@ async def _lock_target_post(client: Client, message: Message, session: dict) -> 
         await message.reply(f"<b>✕ ᴄᴏᴜʟᴅ ɴᴏᴛ ꜰᴇᴛᴄʜ ᴘᴏsᴛ:</b> <code>{html.escape(str(e))}</code>")
         return False
 
-    # Telegram does not allow editing forwarded posts, service messages, polls, or stickers
     if (
         getattr(target_msg, "forward_origin", None)
         or getattr(target_msg, "forward_date", None)
@@ -315,15 +366,21 @@ async def _lock_target_post(client: Client, message: Message, session: dict) -> 
         await message.reply("<b>✕ ᴛʜɪs ᴍᴇssᴀɢᴇ ᴛʏᴘᴇ ᴄᴀɴɴᴏᴛ ʙᴇ ᴇᴅɪᴛᴇᴅ.</b>")
         return False
 
+    media_type, media_file_id = _extract_media_info(target_msg)
+
     session.update({
         "state": "ready",
         "chat_id": chat_id,
         "msg_id": msg_id,
         "chat_title": chat_title,
         "is_media": bool(target_msg.media),
+        "media_type": media_type,
+        "media_file_id": media_file_id,
+        "text": target_msg.text.html if target_msg.text else "",
         "caption": target_msg.caption.html if target_msg.caption else "",
         "keyboard": _extract_existing_keyboard(target_msg),
         "pending": None,
+        "repost_draft": None,
     })
     await _refresh_panel(message.chat.id, session, status="ᴘᴏsᴛ ʟᴏᴄᴋᴇᴅ &amp; ʀᴇᴀᴅʏ.")
     return True
@@ -368,7 +425,7 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
     action = query.data.split(":", 1)[1]
     session = _get_session(user_id)
 
-    # Close flow (confirm if an active post is locked)
+    # Close flow
     if action == "close":
         if session and session.get("chat_id"):
             session["panel_msg_id"] = query.message.id
@@ -410,7 +467,7 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
             pass
         return
 
-    # Change Post flow (confirm if an active post is locked)
+    # Change Post flow
     if action == "reselect":
         if session and session.get("chat_id"):
             session["panel_msg_id"] = query.message.id
@@ -558,6 +615,15 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
         elif "message is not modified" in err.lower():
             await query.answer("No buttons to clear")
             await _refresh_panel(query.message.chat.id, session, status="ᴘᴏsᴛ ᴀʟʀᴇᴀᴅʏ ʜᴀs ɴᴏ ʙᴜᴛᴛᴏɴs.")
+        elif "message_id_invalid" in err.lower():
+            session["repost_draft"] = {
+                "media_type": session["media_type"],
+                "media_file_id": session["media_file_id"],
+                "content": session["caption"] if session["is_media"] else session["text"],
+                "keyboard": None,
+            }
+            await query.answer("In-place edit blocked", show_alert=True)
+            await _offer_repost_prompt(query.message.chat.id, query.message.id, session, err)
         else:
             await query.answer("Failed", show_alert=True)
             await _refresh_panel(query.message.chat.id, session, status=_format_edit_error(err))
@@ -573,9 +639,16 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
         p_type = pending["action"]
         ok, err = False, ""
         status_msg = ""
+        repost_draft = None
 
         if p_type == "text":
             new_text = pending["text"]
+            repost_draft = {
+                "media_type": session["media_type"],
+                "media_file_id": session["media_file_id"],
+                "content": new_text,
+                "keyboard": session["keyboard"],
+            }
             if session["is_media"]:
                 ok, err = await edit_channel_caption(
                     session["chat_id"], session["msg_id"], new_text, keyboard=session["keyboard"]
@@ -615,10 +688,18 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
                             f"Edit text failed chat={session['chat_id']} msg={session['msg_id']} api={err} pyro={pyro_err}"
                         )
                         err = str(pyro_err)
+                if ok:
+                    session["text"] = new_text
             status_msg = "ᴛᴇxᴛ / ᴄᴀᴘᴛɪᴏɴ ᴜᴘᴅᴀᴛᴇᴅ."
 
         elif p_type == "btns":
             keyboard = pending["keyboard"]
+            repost_draft = {
+                "media_type": session["media_type"],
+                "media_file_id": session["media_file_id"],
+                "content": session["caption"] if session["is_media"] else session["text"],
+                "keyboard": keyboard,
+            }
             ok, err = await edit_channel_reply_markup(session["chat_id"], session["msg_id"], keyboard)
             if not ok and "message_id_invalid" in err.lower():
                 try:
@@ -639,6 +720,12 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
 
         elif p_type == "banner":
             photo_ref = pending["photo"]
+            repost_draft = {
+                "media_type": "photo",
+                "media_file_id": photo_ref,
+                "content": session["caption"],
+                "keyboard": session["keyboard"],
+            }
             ok, err = await edit_channel_media(
                 session["chat_id"],
                 session["msg_id"],
@@ -646,7 +733,10 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
                 caption=session["caption"],
                 keyboard=session["keyboard"],
             )
-            if not ok:
+            if ok:
+                session["media_type"] = "photo"
+                session["media_file_id"] = photo_ref
+            else:
                 client.LOGGER(__name__, client.name).warning(
                     f"Edit banner failed chat={session['chat_id']} msg={session['msg_id']} api={err}"
                 )
@@ -656,14 +746,71 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
         session["pending"] = None
 
         if ok:
+            session["repost_draft"] = None
             await query.answer("Applied")
             await _refresh_panel(query.message.chat.id, session, status=status_msg)
         elif "message is not modified" in err.lower():
+            session["repost_draft"] = None
             await query.answer("No changes detected")
             await _refresh_panel(query.message.chat.id, session, status="ɴᴏ ᴄʜᴀɴɢᴇs ᴅᴇᴛᴇᴄᴛᴇᴅ.")
+        elif "message_id_invalid" in err.lower() and repost_draft:
+            session["repost_draft"] = repost_draft
+            await query.answer("In-place edit blocked", show_alert=True)
+            await _offer_repost_prompt(query.message.chat.id, query.message.id, session, err)
         else:
             await query.answer("Failed", show_alert=True)
             await _refresh_panel(query.message.chat.id, session, status=_format_edit_error(err))
+
+    elif action == "repost_replace":
+        draft = session.get("repost_draft")
+        if not draft:
+            await query.answer("Nothing to repost.", show_alert=True)
+            return await _refresh_panel(query.message.chat.id, session)
+
+        chat_id = session["chat_id"]
+        old_msg_id = session["msg_id"]
+
+        ok, new_msg_id, err = await _send_to_single_channel(
+            client=client,
+            chat_id=chat_id,
+            media_type=draft["media_type"],
+            media_file_id=draft["media_file_id"],
+            caption=draft["content"],
+            keyboard=draft["keyboard"],
+            silent=False,
+        )
+        if not ok or not new_msg_id:
+            await query.answer("Repost failed", show_alert=True)
+            return await _refresh_panel(
+                query.message.chat.id,
+                session,
+                status=f"ʀᴇᴘᴏsᴛ ꜰᴀɪʟᴇᴅ (ᴄʜᴇᴄᴋ <b>ᴘᴏsᴛ ᴍᴇssᴀɢᴇs</b> ʀɪɢʜᴛs): <code>{html.escape(err)}</code>",
+            )
+
+        deleted_note = ""
+        try:
+            await client.delete_messages(chat_id, old_msg_id)
+        except Exception:
+            deleted_note = " (ᴏʟᴅ ᴘᴏsᴛ ᴄᴏᴜʟᴅ ɴᴏᴛ ʙᴇ ᴅᴇʟᴇᴛᴇᴅ — ᴄʜᴇᴄᴋ <b>ᴅᴇʟᴇᴛᴇ ᴍᴇssᴀɢᴇs</b> ʀɪɢʜᴛs)"
+
+        session["msg_id"] = new_msg_id
+        session["media_type"] = draft["media_type"]
+        session["media_file_id"] = draft["media_file_id"]
+        session["is_media"] = bool(draft["media_type"])
+        if session["is_media"]:
+            session["caption"] = draft["content"]
+        else:
+            session["text"] = draft["content"]
+        session["keyboard"] = draft["keyboard"]
+        session["repost_draft"] = None
+        session["state"] = "ready"
+
+        await query.answer("Reposted & replaced!")
+        await _refresh_panel(
+            query.message.chat.id,
+            session,
+            status=f"ʀᴇᴘᴏsᴛᴇᴅ &amp; ʀᴇᴘʟᴀᴄᴇᴅ (ɴᴇᴡ ɪᴅ: <code>{new_msg_id}</code>){deleted_note}.",
+        )
 
     elif action == "schedule":
         if user_id != OWNER_ID and user_id not in getattr(client, "admins", []):
@@ -674,14 +821,9 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
         except Exception:
             target_msg = None
 
-        media_type, media_file_id, cap = None, None, session.get("caption", "")
+        media_type, media_file_id = _extract_media_info(target_msg) if target_msg else (session["media_type"], session["media_file_id"])
+        cap = session["caption"] if session["is_media"] else session["text"]
         if target_msg:
-            if target_msg.photo:
-                media_type, media_file_id = "photo", target_msg.photo.file_id
-            elif target_msg.video:
-                media_type, media_file_id = "video", target_msg.video.file_id
-            elif target_msg.document:
-                media_type, media_file_id = "document", target_msg.document.file_id
             cap = (
                 target_msg.caption.html if target_msg.caption
                 else (target_msg.text.html if target_msg.text else cap)
@@ -704,6 +846,7 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
     elif action == "back":
         session["state"] = "ready"
         session["pending"] = None
+        session["repost_draft"] = None
         await query.answer()
         await _refresh_panel(query.message.chat.id, session)
 
@@ -713,11 +856,8 @@ async def post_editor_input_handler(client: Client, message: Message):
     user_id = message.from_user.id
     session = _get_session(user_id)
 
-    is_forwarded_channel_post = bool(
-        message.forward_from_chat
-        and message.forward_from_chat.type == ChatType.CHANNEL
-        and message.forward_from_message_id
-    )
+    fwd_chat_id, fwd_msg_id = _get_forward_channel_info(message)
+    is_forwarded_channel_post = bool(fwd_chat_id and fwd_msg_id)
 
     # Auto-lock directly forwarded channel posts when idle
     if not session:

@@ -17,6 +17,7 @@ from helper.bot_api import (
     edit_channel_text,
     edit_channel_caption,
     edit_channel_media,
+    _post_detailed,
 )
 from helper.scheduler_worker import _send_to_single_channel
 
@@ -788,10 +789,19 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
             )
 
         deleted_note = ""
-        try:
-            await client.delete_messages(chat_id, old_msg_id)
-        except Exception:
-            deleted_note = " (ᴏʟᴅ ᴘᴏsᴛ ᴄᴏᴜʟᴅ ɴᴏᴛ ʙᴇ ᴅᴇʟᴇᴛᴇᴅ — ᴄʜᴇᴄᴋ <b>ᴅᴇʟᴇᴛᴇ ᴍᴇssᴀɢᴇs</b> ʀɪɢʜᴛs)"
+        del_ok, _, del_err = await _post_detailed(
+            "deleteMessage", {"chat_id": chat_id, "message_id": old_msg_id}
+        )
+        if not del_ok:
+            try:
+                deleted_count = await client.delete_messages(chat_id, old_msg_id)
+                if not deleted_count:
+                    deleted_note = f" (ᴏʟᴅ ᴘᴏsᴛ ɴᴏᴛ ᴅᴇʟᴇᴛᴇᴅ: <code>{html.escape(del_err or 'returned 0')}</code>)"
+            except Exception as del_pyro_err:
+                client.LOGGER(__name__, client.name).warning(
+                    f"Delete old post failed chat={chat_id} msg={old_msg_id} api={del_err} pyro={del_pyro_err}"
+                )
+                deleted_note = f" (ᴏʟᴅ ᴘᴏsᴛ ɴᴏᴛ ᴅᴇʟᴇᴛᴇᴅ: <code>{html.escape(str(del_pyro_err))}</code>)"
 
         session["msg_id"] = new_msg_id
         session["media_type"] = draft["media_type"]

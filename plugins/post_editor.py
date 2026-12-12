@@ -24,6 +24,7 @@ from helper.scheduler_worker import _send_to_single_channel
 # In-memory session store per user
 _SESSIONS: dict[int, dict] = {}
 _SESSION_TTL = 900  # 15 minutes
+_MAX_CAPTION_LEN = 1024
 
 _LINK_RE = re.compile(
     r"(?:https?://)?(?:www\.)?(?:t\.me|telegram\.me)/(?:c/(\d+)|([A-Za-z0-9_]{4,}))/(\d+)"
@@ -63,8 +64,13 @@ def _get_session(user_id: int) -> dict | None:
     return session
 
 
-def _new_session(panel_msg_id: int | None = None, state: str = "await_target") -> dict:
+def _new_session(
+    panel_msg_id: int | None = None,
+    state: str = "await_target",
+    mode: str = "live",
+) -> dict:
     return {
+        "mode": mode,  # "live" | "draft"
         "state": state,
         "chat_id": None,
         "msg_id": None,
@@ -76,6 +82,7 @@ def _new_session(panel_msg_id: int | None = None, state: str = "await_target") -
         "caption": "",
         "keyboard": None,
         "pending": None,
+        "pending_publish": None,  # {"chat_id": int, "title": str, "purpose": "publish"|"schedule"}
         "repost_draft": None,
         "panel_msg_id": panel_msg_id,
         "ts": time.monotonic(),
@@ -209,22 +216,36 @@ def _format_edit_error(err: str) -> str:
 
 def _panel_text(session: dict, status: str = "") -> str:
     post_type = "ᴍᴇᴅɪᴀ ᴘᴏsᴛ" if session["is_media"] else "ᴛᴇxᴛ ᴘᴏsᴛ"
-    body = (
-        "<b>◈ ᴘᴏsᴛ ᴇᴅɪᴛᴏʀ ᴘᴀɴᴇʟ</b>\n\n"
-        "<blockquote>"
-        f"› <b>ᴄʜᴀɴɴᴇʟ :</b> {html.escape(session['chat_title'])}\n"
-        f"› <b>ᴘᴏsᴛ ɪᴅ :</b> <code>{session['msg_id']}</code>\n"
-        f"› <b>ᴛʏᴘᴇ :</b> {post_type}"
-        "</blockquote>\n\n"
-        f"{_BUTTON_GUIDE_HTML}"
-    )
+    btn_count = sum(len(r) for r in (session.get("keyboard") or []))
+
+    if session.get("mode") == "draft":
+        header_block = (
+            "<b>◈ ᴅʀᴀꜰᴛ ᴇᴅɪᴛᴏʀ ᴘᴀɴᴇʟ</b>\n\n"
+            "<blockquote>"
+            "› <b>ᴍᴏᴅᴇ :</b> ɴᴇᴡ ᴅʀᴀꜰᴛ (ᴜɴᴘᴜʙʟɪsʜᴇᴅ)\n"
+            f"› <b>ᴛʏᴘᴇ :</b> {post_type} | <b>ʙᴜᴛᴛᴏɴs :</b> {btn_count}\n"
+            f"› <b>ᴄᴀᴘᴛɪᴏɴ :</b> <code>{_safe_preview(session.get('caption') or session.get('text'), 120)}</code>"
+            "</blockquote>\n\n"
+        )
+    else:
+        header_block = (
+            "<b>◈ ᴘᴏsᴛ ᴇᴅɪᴛᴏʀ ᴘᴀɴᴇʟ</b>\n\n"
+            "<blockquote>"
+            f"› <b>ᴄʜᴀɴɴᴇʟ :</b> {html.escape(session['chat_title'])}\n"
+            f"› <b>ᴘᴏsᴛ ɪᴅ :</b> <code>{session['msg_id']}</code>\n"
+            f"› <b>ᴛʏᴘᴇ :</b> {post_type}"
+            "</blockquote>\n\n"
+        )
+
+    body = f"{header_block}{_BUTTON_GUIDE_HTML}"
     if status:
         body += f"\n\n<b>✦ sᴛᴀᴛᴜs :</b> {status}"
     return body
 
 
-def _panel_keyboard() -> list[list[dict]]:
-    return [
+def _panel_keyboard(session: dict | None = None) -> list[list[dict]]:
+    is_draft = bool(session and session.get("mode") == "draft")
+    rows = [
         [
             api_btn("◈ ᴇᴅɪᴛ ᴛᴇxᴛ / ᴄᴀᴘᴛɪᴏɴ", callback_data="pe:text", style="primary"),
             api_btn("❖ ᴇᴅɪᴛ ʙᴜᴛᴛᴏɴs", callback_data="pe:btns", style="primary"),
@@ -233,14 +254,25 @@ def _panel_keyboard() -> list[list[dict]]:
             api_btn("◎ ᴄʜᴀɴɢᴇ ʙᴀɴɴᴇʀ", callback_data="pe:banner", style="primary"),
             api_btn("✕ ᴄʟᴇᴀʀ ʙᴜᴛᴛᴏɴs", callback_data="pe:clear_btns", style="danger"),
         ],
-        [
+    ]
+    if is_draft:
+        rows.append([
+            api_btn("🚀 ᴘᴜʙʟɪsʜ ɴᴏᴡ", callback_data="pe:pub_pick", style="success"),
+            api_btn("⏰ sᴄʜᴇᴅᴜʟᴇ ᴘᴏsᴛ", callback_data="pe:schedule", style="primary"),
+        ])
+        rows.append([
+            api_btn("👁 ᴘʀᴇᴠɪᴇᴡ ᴘᴏsᴛ", callback_data="pe:preview_draft", style="primary"),
+            api_btn("✕ ᴄʟᴏsᴇ", callback_data="pe:close", style="danger"),
+        ])
+    else:
+        rows.append([
             api_btn("⏰ sᴄʜᴇᴅᴜʟᴇ ᴘᴏsᴛ", callback_data="pe:schedule", style="success"),
-        ],
-        [
+        ])
+        rows.append([
             api_btn("↻ ᴄʜᴀɴɢᴇ ᴘᴏsᴛ", callback_data="pe:reselect", style="primary"),
             api_btn("✕ ᴄʟᴏsᴇ", callback_data="pe:close", style="danger"),
-        ],
-    ]
+        ])
+    return rows
 
 
 async def _offer_repost_prompt(chat_id: int, msg_id: int, session: dict, err: str):
@@ -263,7 +295,12 @@ async def _offer_repost_prompt(chat_id: int, msg_id: int, session: dict, err: st
     await edit_styled_text(chat_id, msg_id, text, kb)
 
 
-async def _verify_permissions(client: Client, chat_id: int | str, user_id: int) -> tuple[bool, int | None, str, str]:
+async def _verify_permissions(
+    client: Client,
+    chat_id: int | str,
+    user_id: int,
+    require_post: bool = False,
+) -> tuple[bool, int | None, str, str]:
     try:
         chat = await client.get_chat(chat_id)
     except Exception:
@@ -276,7 +313,10 @@ async def _verify_permissions(client: Client, chat_id: int | str, user_id: int) 
         bot_member = await client.get_chat_member(chat.id, "me")
         if bot_member.status != ChatMemberStatus.ADMINISTRATOR:
             return False, None, "", "ʙᴏᴛ ᴍᴜsᴛ ʙᴇ ᴀɴ <b>ᴀᴅᴍɪɴɪsᴛʀᴀᴛᴏʀ</b> ɪɴ ᴛʜɪs ᴄʜᴀɴɴᴇʟ."
-        if not (bot_member.privileges and bot_member.privileges.can_edit_messages):
+        privs = bot_member.privileges
+        if require_post and not (privs and privs.can_post_messages):
+            return False, None, "", "ʙᴏᴛ ʟᴀᴄᴋs <b>ᴘᴏsᴛ ᴍᴇssᴀɢᴇs</b> ᴘᴇʀᴍɪssɪᴏɴ."
+        if not require_post and not (privs and privs.can_edit_messages):
             return False, None, "", "ʙᴏᴛ ʟᴀᴄᴋs <b>ᴇᴅɪᴛ ᴍᴇssᴀɢᴇs</b> ᴘᴇʀᴍɪssɪᴏɴ."
     except Exception:
         return False, None, "", "ꜰᴀɪʟᴇᴅ ᴛᴏ ᴠᴇʀɪꜰʏ ʙᴏᴛ ᴘᴇʀᴍɪssɪᴏɴs."
@@ -289,10 +329,10 @@ async def _verify_permissions(client: Client, chat_id: int | str, user_id: int) 
             is_edit_admin = (
                 user_member.status == ChatMemberStatus.ADMINISTRATOR
                 and user_member.privileges
-                and user_member.privileges.can_edit_messages
+                and (user_member.privileges.can_post_messages if require_post else user_member.privileges.can_edit_messages)
             )
             if not (is_owner or is_edit_admin):
-                return False, None, "", "ʏᴏᴜ ᴍᴜsᴛ ʙᴇ ᴛʜᴇ <b>ᴏᴡɴᴇʀ</b> ᴏʀ <b>ᴇᴅɪᴛ-ᴀᴅᴍɪɴ</b> ᴏꜰ ᴛʜɪs ᴄʜᴀɴɴᴇʟ."
+                return False, None, "", "ʏᴏᴜ ᴍᴜsᴛ ʙᴇ ᴛʜᴇ <b>ᴏᴡɴᴇʀ</b> ᴏʀ <b>ᴀᴅᴍɪɴ</b> ᴏꜰ ᴛʜɪs ᴄʜᴀɴɴᴇʟ."
         except Exception:
             return False, None, "", "ᴄᴏᴜʟᴅ ɴᴏᴛ ᴠᴇʀɪꜰʏ ʏᴏᴜʀ ᴀᴅᴍɪɴ sᴛᴀᴛᴜs ɪɴ ᴛʜɪs ᴄʜᴀɴɴᴇʟ."
 
@@ -319,12 +359,73 @@ async def _resolve_target(message: Message) -> tuple[int | str | None, int | Non
 
 async def _refresh_panel(chat_id: int, session: dict, status: str = ""):
     text = _panel_text(session, status=status)
-    kb = _panel_keyboard()
+    kb = _panel_keyboard(session)
     panel_id = session.get("panel_msg_id")
     if panel_id:
         ok = await edit_styled_text(chat_id, panel_id, text, kb)
         if ok:
             return
+    sent = await send_styled_message(chat_id, text, kb)
+    if sent and isinstance(sent, dict) and sent.get("result"):
+        session["panel_msg_id"] = sent["result"]["message_id"]
+
+
+async def _render_draft_channel_picker(
+    client: Client,
+    chat_id: int,
+    session: dict,
+    purpose: str = "publish",
+    status: str = "",
+):
+    saved = await client.mongodb.get_saved_schedule_channels()
+    header = "🚀 ᴘᴜʙʟɪsʜ ᴅʀᴀꜰᴛ — sᴇʟᴇᴄᴛ ᴄʜᴀɴɴᴇʟ" if purpose == "publish" else "⏰ sᴄʜᴇᴅᴜʟᴇ ᴅʀᴀꜰᴛ — sᴇʟᴇᴄᴛ ᴄʜᴀɴɴᴇʟ"
+    text = (
+        f"<b>{header}</b>\n\n"
+        "<blockquote>"
+        "› ᴄʜᴏᴏsᴇ ᴀ sᴀᴠᴇᴅ ᴄʜᴀɴɴᴇʟ ʙᴇʟᴏᴡ ᴏʀ ᴛᴀᴘ <b>+ ᴀᴅᴅ ᴄʜᴀɴɴᴇʟ</b>."
+        "</blockquote>"
+    )
+    if status:
+        text += f"\n\n<b>✦ sᴛᴀᴛᴜs :</b> {status}"
+
+    kb = []
+    for cid_str, title in saved.items():
+        kb.append([api_btn(f"› {title[:30]}", callback_data=f"pe:pub_sel:{purpose}:{cid_str}", style="primary")])
+    kb.append([api_btn("+ ᴀᴅᴅ ᴄʜᴀɴɴᴇʟ (ɪᴅ / @ᴜsᴇʀ / ꜰᴏʀᴡᴀʀᴅ)", callback_data=f"pe:pub_addch:{purpose}", style="primary")])
+    kb.append([api_btn("‹ ʙᴀᴄᴋ", callback_data="pe:back", style="danger")])
+
+    panel_id = session.get("panel_msg_id")
+    if panel_id and await edit_styled_text(chat_id, panel_id, text, kb):
+        return
+    sent = await send_styled_message(chat_id, text, kb)
+    if sent and isinstance(sent, dict) and sent.get("result"):
+        session["panel_msg_id"] = sent["result"]["message_id"]
+
+
+async def _render_publish_confirm(chat_id: int, session: dict):
+    pub = session.get("pending_publish") or {}
+    target_title = pub.get("title", str(pub.get("chat_id", "")))
+    btn_count = sum(len(r) for r in (session.get("keyboard") or []))
+    content = session["caption"] if session["is_media"] else session["text"]
+
+    text = (
+        "<b>🚀 ᴄᴏɴꜰɪʀᴍ ᴘᴜʙʟɪsʜ ᴛᴏ ᴄʜᴀɴɴᴇʟ</b>\n\n"
+        "<blockquote>"
+        f"› <b>ᴛᴀʀɢᴇᴛ :</b> {html.escape(target_title)} (<code>{pub.get('chat_id')}</code>)\n"
+        f"› <b>ᴍᴇᴅɪᴀ :</b> {session.get('media_type') or 'ᴛᴇxᴛ ᴏɴʟʏ'} | <b>ʙᴜᴛᴛᴏɴs :</b> {btn_count}\n"
+        f"› <b>ᴘʀᴇᴠɪᴇᴡ :</b> <code>{_safe_preview(content, 140)}</code>\n\n"
+        "✦ ᴛʜɪs ᴡɪʟʟ ᴘᴜʙʟɪsʜ ᴀ <b>ʟɪᴠᴇ ᴘᴏsᴛ</b> ᴛᴏ ᴛʜᴇ ᴄʜᴀɴɴᴇʟ."
+        "</blockquote>"
+    )
+    kb = [
+        [
+            api_btn("✓ ᴄᴏɴꜰɪʀᴍ & ᴘᴜʙʟɪsʜ", callback_data="pe:do_publish", style="success"),
+            api_btn("✕ ᴄᴀɴᴄᴇʟ", callback_data="pe:back", style="danger"),
+        ]
+    ]
+    panel_id = session.get("panel_msg_id")
+    if panel_id and await edit_styled_text(chat_id, panel_id, text, kb):
+        return
     sent = await send_styled_message(chat_id, text, kb)
     if sent and isinstance(sent, dict) and sent.get("result"):
         session["panel_msg_id"] = sent["result"]["message_id"]
@@ -370,6 +471,7 @@ async def _lock_target_post(client: Client, message: Message, session: dict) -> 
     media_type, media_file_id = _extract_media_info(target_msg)
 
     session.update({
+        "mode": "live",
         "state": "ready",
         "chat_id": chat_id,
         "msg_id": msg_id,
@@ -381,10 +483,30 @@ async def _lock_target_post(client: Client, message: Message, session: dict) -> 
         "caption": target_msg.caption.html if target_msg.caption else "",
         "keyboard": _extract_existing_keyboard(target_msg),
         "pending": None,
+        "pending_publish": None,
         "repost_draft": None,
     })
     await _refresh_panel(message.chat.id, session, status="ᴘᴏsᴛ ʟᴏᴄᴋᴇᴅ &amp; ʀᴇᴀᴅʏ.")
     return True
+
+
+@Client.on_message(filters.command("newpost") & filters.private)
+@force_sub
+async def newpost_command(client: Client, message: Message):
+    user_id = message.from_user.id
+    _SESSIONS[user_id] = _new_session(state="np_await_caption", mode="draft")
+
+    prompt_text = (
+        "<b>◈ ɴᴇᴡ ᴘᴏsᴛ — sᴛᴇᴘ 1/2: ᴄʟᴏɴᴇ ᴄᴀᴘᴛɪᴏɴ</b>\n\n"
+        "<blockquote>"
+        "› ꜰᴏʀᴡᴀʀᴅ ᴛʜᴇ <b>sᴏᴜʀᴄᴇ ᴘᴏsᴛ</b> (ᴇ.ɢ. ꜰʀᴏᴍ sᴛᴏʀᴀɢᴇ ᴄʜᴀɴɴᴇʟ) ᴡʜᴏsᴇ ᴄᴀᴘᴛɪᴏɴ ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ᴄʟᴏɴᴇ.\n"
+        "› ᴀʟʟ ʜᴛᴍʟ ᴇɴᴛɪᴛɪᴇs (ʙʟᴏᴄᴋǫᴜᴏᴛᴇs, sᴍᴀʟʟ-ᴄᴀᴘs, ʜɪᴅᴅᴇɴ ʟɪɴᴋs) ᴡɪʟʟ ʙᴇ ᴘʀᴇsᴇʀᴠᴇᴅ."
+        "</blockquote>"
+    )
+    kb = [[api_btn("✕ ᴄᴀɴᴄᴇʟ", callback_data="pe:close", style="danger")]]
+    sent = await send_styled_message(message.chat.id, prompt_text, kb)
+    if sent and isinstance(sent, dict) and sent.get("result"):
+        _SESSIONS[user_id]["panel_msg_id"] = sent["result"]["message_id"]
 
 
 @Client.on_message(filters.command("edit") & filters.private)
@@ -423,22 +545,28 @@ async def cancel_editor_command(client: Client, message: Message):
 @Client.on_callback_query(filters.regex(r"^pe:"))
 async def post_editor_callbacks(client: Client, query: CallbackQuery):
     user_id = query.from_user.id
-    action = query.data.split(":", 1)[1]
+    parts = query.data.split(":")
+    action = parts[1]
     session = _get_session(user_id)
 
     # Close flow
     if action == "close":
-        if session and session.get("chat_id"):
+        has_active_work = bool(session and (session.get("chat_id") or (session.get("mode") == "draft" and session.get("state") == "ready")))
+        if has_active_work:
             session["panel_msg_id"] = query.message.id
             await query.answer()
+            target_desc = (
+                "ᴛʜɪs <b>ᴜɴᴘᴜʙʟɪsʜᴇᴅ ᴅʀᴀꜰᴛ</b>"
+                if session.get("mode") == "draft"
+                else f"<b>{html.escape(session['chat_title'])}</b> (ᴘᴏsᴛ <code>{session['msg_id']}</code>)"
+            )
             await edit_styled_text(
                 query.message.chat.id,
                 query.message.id,
                 (
                     "<b>✕ ᴄᴏɴꜰɪʀᴍ ᴄʟᴏsᴇ</b>\n\n"
                     "<blockquote>"
-                    f"› ᴄʟᴏsᴇ ᴛʜᴇ ᴇᴅɪᴛᴏʀ ᴘᴀɴᴇʟ ꜰᴏʀ <b>{html.escape(session['chat_title'])}</b> "
-                    f"(ᴘᴏsᴛ <code>{session['msg_id']}</code>)?\n"
+                    f"› ᴄʟᴏsᴇ ᴛʜᴇ ᴇᴅɪᴛᴏʀ ᴘᴀɴᴇʟ ꜰᴏʀ {target_desc}?\n"
                     "› ᴜɴᴀᴘᴘʟɪᴇᴅ ᴄʜᴀɴɢᴇs ᴡɪʟʟ ʙᴇ ᴅɪsᴄᴀʀᴅᴇᴅ."
                     "</blockquote>"
                 ),
@@ -519,8 +647,9 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
         )
         return
 
-    if not session or not session.get("chat_id"):
-        await query.answer("Session expired. Forward a post or send /edit.", show_alert=True)
+    is_draft = bool(session and session.get("mode") == "draft")
+    if not session or (not is_draft and not session.get("chat_id")):
+        await query.answer("Session expired. Forward a post, send /edit or /newpost.", show_alert=True)
         return
 
     session["panel_msg_id"] = query.message.id
@@ -576,14 +705,18 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
 
     elif action == "clear_btns":
         await query.answer()
+        target_line = (
+            "› <b>ᴍᴏᴅᴇ :</b> ɴᴇᴡ ᴅʀᴀꜰᴛ\n\n"
+            if is_draft
+            else f"› <b>ᴄʜᴀɴɴᴇʟ :</b> {html.escape(session['chat_title'])}\n› <b>ᴘᴏsᴛ ɪᴅ :</b> <code>{session['msg_id']}</code>\n\n"
+        )
         await edit_styled_text(
             query.message.chat.id,
             query.message.id,
             (
                 "<b>✕ ᴄᴏɴꜰɪʀᴍ ᴄʟᴇᴀʀ ʙᴜᴛᴛᴏɴs</b>\n\n"
                 "<blockquote>"
-                f"› <b>ᴄʜᴀɴɴᴇʟ :</b> {html.escape(session['chat_title'])}\n"
-                f"› <b>ᴘᴏsᴛ ɪᴅ :</b> <code>{session['msg_id']}</code>\n\n"
+                f"{target_line}"
                 "✦ ᴛʜɪs ᴡɪʟʟ ʀᴇᴍᴏᴠᴇ <b>ᴀʟʟ ɪɴʟɪɴᴇ ʙᴜᴛᴛᴏɴs</b> ꜰʀᴏᴍ ᴛʜᴇ ᴘᴏsᴛ."
                 "</blockquote>"
             ),
@@ -596,6 +729,13 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
         )
 
     elif action == "confirm_clear_btns":
+        if is_draft:
+            session["keyboard"] = None
+            session["state"] = "ready"
+            session["pending"] = None
+            await query.answer("Draft buttons cleared")
+            return await _refresh_panel(query.message.chat.id, session, status="ᴅʀᴀꜰᴛ ʙᴜᴛᴛᴏɴs ʀᴇᴍᴏᴠᴇᴅ.")
+
         ok, err = await edit_channel_reply_markup(session["chat_id"], session["msg_id"], [])
         if not ok and "message_id_invalid" in err.lower():
             try:
@@ -638,6 +778,32 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
             return
 
         p_type = pending["action"]
+
+        # Draft mode: apply confirmed changes directly to in-memory draft
+        if is_draft:
+            if p_type == "text":
+                if session["is_media"]:
+                    session["caption"] = pending["text"]
+                else:
+                    session["text"] = pending["text"]
+                status_msg = "ᴅʀᴀꜰᴛ ᴄᴀᴘᴛɪᴏɴ ᴜᴘᴅᴀᴛᴇᴅ."
+            elif p_type == "btns":
+                session["keyboard"] = pending["keyboard"]
+                status_msg = "ᴅʀᴀꜰᴛ ʙᴜᴛᴛᴏɴs ᴜᴘᴅᴀᴛᴇᴅ."
+            elif p_type == "banner":
+                session["media_type"] = pending.get("media_type", "photo")
+                session["media_file_id"] = pending["photo"]
+                session["is_media"] = True
+                status_msg = "ᴅʀᴀꜰᴛ ʙᴀɴɴᴇʀ ᴜᴘᴅᴀᴛᴇᴅ."
+            else:
+                status_msg = "ᴅʀᴀꜰᴛ ᴜᴘᴅᴀᴛᴇᴅ."
+
+            session["state"] = "ready"
+            session["pending"] = None
+            await query.answer("Draft updated")
+            return await _refresh_panel(query.message.chat.id, session, status=status_msg)
+
+        # Live mode: apply confirmed changes to live channel post
         ok, err = False, ""
         status_msg = ""
         repost_draft = None
@@ -762,6 +928,124 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
             await query.answer("Failed", show_alert=True)
             await _refresh_panel(query.message.chat.id, session, status=_format_edit_error(err))
 
+    elif action == "preview_draft":
+        if not is_draft:
+            return await query.answer("Preview is for drafts.", show_alert=True)
+        await query.answer("Sending preview...")
+        content = session["caption"] if session["is_media"] else session["text"]
+        ok, _, err = await _send_to_single_channel(
+            client=client,
+            chat_id=query.message.chat.id,
+            media_type=session["media_type"],
+            media_file_id=session["media_file_id"],
+            caption=content,
+            keyboard=session["keyboard"],
+            silent=True,
+        )
+        if not ok:
+            await query.message.reply(f"<b>✕ ᴘʀᴇᴠɪᴇᴡ ꜰᴀɪʟᴇᴅ:</b> <code>{html.escape(err)}</code>")
+
+    elif action == "pub_pick":
+        if not is_draft:
+            return await query.answer("Already a live post.", show_alert=True)
+        await query.answer()
+        await _render_draft_channel_picker(client, query.message.chat.id, session, purpose="publish")
+
+    elif action == "pub_addch":
+        purpose = parts[2] if len(parts) > 2 else "publish"
+        session["state"] = "await_pub_channel"
+        session["pending_publish"] = {"purpose": purpose}
+        await query.answer()
+        await edit_styled_text(
+            query.message.chat.id,
+            query.message.id,
+            (
+                "<b>+ ᴀᴅᴅ ᴛᴀʀɢᴇᴛ ᴄʜᴀɴɴᴇʟ</b>\n\n"
+                "<blockquote>› sᴇɴᴅ <b>ᴄʜᴀɴɴᴇʟ ɪᴅ</b> (<code>-100...</code>), "
+                "<b>@ᴜsᴇʀɴᴀᴍᴇ</b>, ᴏʀ <b>ꜰᴏʀᴡᴀʀᴅ</b> ᴀ ᴘᴏsᴛ ꜰʀᴏᴍ ɪᴛ.</blockquote>"
+            ),
+            [[api_btn("‹ ʙᴀᴄᴋ", callback_data="pe:back", style="primary")]],
+        )
+
+    elif action == "pub_sel":
+        purpose = parts[2]
+        target_cid = int(parts[3])
+        ok, cid, title, perm_err = await _verify_permissions(client, target_cid, user_id, require_post=True)
+        if not ok:
+            await query.answer("Permission error", show_alert=True)
+            return await _render_draft_channel_picker(client, query.message.chat.id, session, purpose=purpose, status=perm_err)
+
+        await client.mongodb.add_saved_schedule_channel(cid, title)
+
+        if purpose == "schedule":
+            await query.answer()
+            from plugins.scheduler import start_schedule_from_editor
+            content = session["caption"] if session["is_media"] else session["text"]
+            return await start_schedule_from_editor(
+                client=client,
+                user_id=user_id,
+                chat_id=query.message.chat.id,
+                panel_msg_id=query.message.id,
+                target_chat_id=cid,
+                target_title=title,
+                media_type=session["media_type"],
+                media_file_id=session["media_file_id"],
+                caption=content,
+                reply_markup=session.get("keyboard"),
+            )
+
+        # Mandatory Confirmation Guard before publishing live
+        session["pending_publish"] = {"chat_id": cid, "title": title, "purpose": "publish"}
+        session["state"] = "confirm_publish"
+        await query.answer()
+        await _render_publish_confirm(query.message.chat.id, session)
+
+    elif action == "do_publish":
+        pub = session.get("pending_publish")
+        if not pub or not pub.get("chat_id"):
+            await query.answer("No target channel selected.", show_alert=True)
+            session["state"] = "ready"
+            return await _refresh_panel(query.message.chat.id, session)
+
+        target_cid = pub["chat_id"]
+        target_title = pub["title"]
+        content = session["caption"] if session["is_media"] else session["text"]
+
+        ok, new_msg_id, err = await _send_to_single_channel(
+            client=client,
+            chat_id=target_cid,
+            media_type=session["media_type"],
+            media_file_id=session["media_file_id"],
+            caption=content,
+            keyboard=session["keyboard"],
+            silent=False,
+        )
+        if not ok or not new_msg_id:
+            session["state"] = "ready"
+            session["pending_publish"] = None
+            await query.answer("Publish failed", show_alert=True)
+            return await _refresh_panel(
+                query.message.chat.id,
+                session,
+                status=f"ᴘᴜʙʟɪsʜ ꜰᴀɪʟᴇᴅ: <code>{html.escape(err)}</code>",
+            )
+
+        # Promote draft to live post owned by PostEditorBot
+        session.update({
+            "mode": "live",
+            "state": "ready",
+            "chat_id": target_cid,
+            "msg_id": new_msg_id,
+            "chat_title": target_title,
+            "pending_publish": None,
+        })
+        await query.answer("Published!")
+        await _refresh_panel(
+            query.message.chat.id,
+            session,
+            status=f"ᴘᴜʙʟɪsʜᴇᴅ ᴛᴏ <b>{html.escape(target_title)}</b> (ᴘᴏsᴛ <code>{new_msg_id}</code>).",
+        )
+
     elif action == "repost_replace":
         draft = session.get("repost_draft")
         if not draft:
@@ -826,6 +1110,10 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
         if user_id != OWNER_ID and user_id not in getattr(client, "admins", []):
             return await query.answer("Only bot admins can schedule posts.", show_alert=True)
         await query.answer()
+
+        if is_draft:
+            return await _render_draft_channel_picker(client, query.message.chat.id, session, purpose="schedule")
+
         try:
             target_msg = await client.get_messages(session["chat_id"], session["msg_id"])
         except Exception:
@@ -856,6 +1144,7 @@ async def post_editor_callbacks(client: Client, query: CallbackQuery):
     elif action == "back":
         session["state"] = "ready"
         session["pending"] = None
+        session["pending_publish"] = None
         session["repost_draft"] = None
         await query.answer()
         await _refresh_panel(query.message.chat.id, session)
@@ -882,13 +1171,129 @@ async def post_editor_input_handler(client: Client, message: Message):
     state = session.get("state")
 
     if state == "ready":
-        if is_forwarded_channel_post:
+        if is_forwarded_channel_post and session.get("mode") != "draft":
             session["panel_msg_id"] = None
             await _lock_target_post(client, message, session)
             message.stop_propagation()
         return
 
-    if state == "confirm_apply":
+    if state in ("confirm_apply", "confirm_publish"):
+        return
+
+    # /newpost Step 1: Clone Caption from Forwarded Post
+    if state == "np_await_caption":
+        html_caption = message.caption.html if message.caption else (message.text.html if message.text else "")
+        plain_text = (message.caption or message.text or "").strip()
+
+        if not html_caption.strip() or not plain_text:
+            await message.reply("<b>✕ ɴᴏ ᴄᴀᴘᴛɪᴏɴ ᴏʀ ᴛᴇxᴛ ꜰᴏᴜɴᴅ. ꜰᴏʀᴡᴀʀᴅ ᴀ ᴘᴏsᴛ ᴡɪᴛʜ ᴀ ᴄᴀᴘᴛɪᴏɴ.</b>")
+            message.stop_propagation()
+            return
+
+        if len(plain_text) > _MAX_CAPTION_LEN:
+            await message.reply(
+                f"<b>✕ ᴄᴀᴘᴛɪᴏɴ ᴛᴏᴏ ʟᴏɴɢ ({len(plain_text)}/{_MAX_CAPTION_LEN} ᴄʜᴀʀs).</b>\n"
+                "› ᴛᴇʟᴇɢʀᴀᴍ ᴘʜᴏᴛᴏ ᴄᴀᴘᴛɪᴏɴs ᴍᴜsᴛ ʙᴇ 1024 ᴄʜᴀʀᴀᴄᴛᴇʀs ᴏʀ ʟᴇss."
+            )
+            message.stop_propagation()
+            return
+
+        session["caption"] = html_caption
+        session["state"] = "np_await_banner"
+
+        step2_text = (
+            "<b>◎ ɴᴇᴡ ᴘᴏsᴛ — sᴛᴇᴘ 2/2: ᴀᴛᴛᴀᴄʜ ᴄᴜsᴛᴏᴍ ʙᴀɴɴᴇʀ</b>\n\n"
+            "<blockquote>"
+            f"› <b>ᴄʟᴏɴᴇᴅ ᴄᴀᴘᴛɪᴏɴ :</b> <code>{_safe_preview(html_caption, 140)}</code>\n"
+            f"› <b>ʟᴇɴɢᴛʜ :</b> <code>{len(plain_text)}/{_MAX_CAPTION_LEN}</code>\n\n"
+            "✦ ɴᴏᴡ sᴇɴᴅ ʏᴏᴜʀ <b>ᴄᴜsᴛᴏᴍ ʙᴀɴɴᴇʀ ᴘʜᴏᴛᴏ</b> (ᴏʀ ɪᴍᴀɢᴇ ꜰɪʟᴇ)."
+            "</blockquote>"
+        )
+        kb = [[api_btn("✕ ᴄᴀɴᴄᴇʟ", callback_data="pe:close", style="danger")]]
+        panel_id = session.get("panel_msg_id")
+        if panel_id and await edit_styled_text(message.chat.id, panel_id, step2_text, kb):
+            pass
+        else:
+            sent = await send_styled_message(message.chat.id, step2_text, kb)
+            if sent and isinstance(sent, dict) and sent.get("result"):
+                session["panel_msg_id"] = sent["result"]["message_id"]
+        message.stop_propagation()
+        return
+
+    # /newpost Step 2: Attach Custom Banner Image
+    if state == "np_await_banner":
+        media_type, file_id = None, None
+        if message.photo:
+            media_type, file_id = "photo", message.photo.file_id
+        elif message.document and (message.document.mime_type or "").startswith("image/"):
+            media_type, file_id = "document", message.document.file_id
+
+        if not file_id:
+            await message.reply("<b>✕ ᴘʟᴇᴀsᴇ sᴇɴᴅ ᴀ ᴘʜᴏᴛᴏ ᴏʀ ɪᴍᴀɢᴇ ᴅᴏᴄᴜᴍᴇɴᴛ ꜰᴏʀ ᴛʜᴇ ʙᴀɴɴᴇʀ.</b>")
+            message.stop_propagation()
+            return
+
+        session.update({
+            "mode": "draft",
+            "state": "ready",
+            "is_media": True,
+            "media_type": media_type,
+            "media_file_id": file_id,
+            "keyboard": None,
+            "pending": None,
+            "pending_publish": None,
+        })
+        await _refresh_panel(message.chat.id, session, status="ᴅʀᴀꜰᴛ ᴄʀᴇᴀᴛᴇᴅ &amp; ʀᴇᴀᴅʏ.")
+        message.stop_propagation()
+        return
+
+    # Add Target Channel for Draft Publish / Schedule
+    if state == "await_pub_channel":
+        purpose = (session.get("pending_publish") or {}).get("purpose", "publish")
+        raw_chat = None
+        if fwd_chat_id:
+            raw_chat = fwd_chat_id
+        elif message.text:
+            t = message.text.strip()
+            raw_chat = int(t) if t.lstrip("-").isdigit() else t
+
+        if not raw_chat:
+            await message.reply("<b>✕ sᴇɴᴅ ᴀ ᴠᴀʟɪᴅ ᴄʜᴀɴɴᴇʟ ɪᴅ, @ᴜsᴇʀɴᴀᴍᴇ, ᴏʀ ꜰᴏʀᴡᴀʀᴅ ᴀ ᴄʜᴀɴɴᴇʟ ᴘᴏsᴛ.</b>")
+            message.stop_propagation()
+            return
+
+        ok, cid, title, err = await _verify_permissions(client, raw_chat, user_id, require_post=True)
+        if not ok:
+            await message.reply(f"<b>✕ {err}</b>")
+            message.stop_propagation()
+            return
+
+        await client.mongodb.add_saved_schedule_channel(cid, title)
+
+        if purpose == "schedule":
+            session["state"] = "ready"
+            session["pending_publish"] = None
+            from plugins.scheduler import start_schedule_from_editor
+            content = session["caption"] if session["is_media"] else session["text"]
+            await start_schedule_from_editor(
+                client=client,
+                user_id=user_id,
+                chat_id=message.chat.id,
+                panel_msg_id=session.get("panel_msg_id") or message.id,
+                target_chat_id=cid,
+                target_title=title,
+                media_type=session["media_type"],
+                media_file_id=session["media_file_id"],
+                caption=content,
+                reply_markup=session.get("keyboard"),
+            )
+            message.stop_propagation()
+            return
+
+        session["pending_publish"] = {"chat_id": cid, "title": title, "purpose": "publish"}
+        session["state"] = "confirm_publish"
+        await _render_publish_confirm(message.chat.id, session)
+        message.stop_propagation()
         return
 
     # 1. Resolve target channel post
@@ -900,18 +1305,26 @@ async def post_editor_input_handler(client: Client, message: Message):
     # 2. Stage Text / Caption -> Ask Confirmation
     if state == "await_text":
         new_text = message.text.html if message.text else (message.caption.html if message.caption else "")
+        plain_text = (message.text or message.caption or "").strip()
         if not new_text:
             await message.reply("<b>✕ sᴇɴᴅ ᴠᴀʟɪᴅ ᴛᴇxᴛ ᴏʀ ᴄᴀᴘᴛɪᴏɴ.</b>")
+            return
+        if session["is_media"] and len(plain_text) > _MAX_CAPTION_LEN:
+            await message.reply(f"<b>✕ ᴄᴀᴘᴛɪᴏɴ ᴛᴏᴏ ʟᴏɴɢ ({len(plain_text)}/{_MAX_CAPTION_LEN} ᴄʜᴀʀs).</b>")
             return
 
         session["pending"] = {"action": "text", "text": new_text}
         session["state"] = "confirm_apply"
 
+        target_info = (
+            "› <b>ᴍᴏᴅᴇ :</b> ɴᴇᴡ ᴅʀᴀꜰᴛ\n"
+            if session.get("mode") == "draft"
+            else f"› <b>ᴄʜᴀɴɴᴇʟ :</b> {html.escape(session['chat_title'])}\n› <b>ᴘᴏsᴛ ɪᴅ :</b> <code>{session['msg_id']}</code>\n"
+        )
         confirm_text = (
             "<b>◈ ᴄᴏɴꜰɪʀᴍ ᴛᴇxᴛ / ᴄᴀᴘᴛɪᴏɴ ᴜᴘᴅᴀᴛᴇ</b>\n\n"
             "<blockquote>"
-            f"› <b>ᴄʜᴀɴɴᴇʟ :</b> {html.escape(session['chat_title'])}\n"
-            f"› <b>ᴘᴏsᴛ ɪᴅ :</b> <code>{session['msg_id']}</code>\n"
+            f"{target_info}"
             f"› <b>ᴘʀᴇᴠɪᴇᴡ :</b> <code>{_safe_preview(new_text)}</code>"
             "</blockquote>"
         )
@@ -945,11 +1358,15 @@ async def post_editor_input_handler(client: Client, message: Message):
         session["pending"] = {"action": "btns", "keyboard": keyboard}
         session["state"] = "confirm_apply"
 
+        target_info = (
+            "› <b>ᴍᴏᴅᴇ :</b> ɴᴇᴡ ᴅʀᴀꜰᴛ\n"
+            if session.get("mode") == "draft"
+            else f"› <b>ᴄʜᴀɴɴᴇʟ :</b> {html.escape(session['chat_title'])}\n› <b>ᴘᴏsᴛ ɪᴅ :</b> <code>{session['msg_id']}</code>\n"
+        )
         confirm_text = (
             "<b>❖ ᴄᴏɴꜰɪʀᴍ ʙᴜᴛᴛᴏɴs ᴜᴘᴅᴀᴛᴇ</b>\n\n"
             "<blockquote>"
-            f"› <b>ᴄʜᴀɴɴᴇʟ :</b> {html.escape(session['chat_title'])}\n"
-            f"› <b>ᴘᴏsᴛ ɪᴅ :</b> <code>{session['msg_id']}</code>\n"
+            f"{target_info}"
             f"› <b>ʟᴀʏᴏᴜᴛ :</b> {total_btns} ʙᴜᴛᴛᴏɴ(s) ɪɴ {total_rows} ʀᴏᴡ(s)"
             "</blockquote>"
         )
@@ -973,26 +1390,35 @@ async def post_editor_input_handler(client: Client, message: Message):
     # 4. Stage Banner / Photo -> Ask Confirmation
     if state == "await_banner":
         photo_ref = None
+        media_type = "photo"
         media_label = ""
         if message.photo:
             photo_ref = message.photo.file_id
             media_label = "Telegram Photo"
+        elif message.document and (message.document.mime_type or "").startswith("image/"):
+            photo_ref = message.document.file_id
+            media_type = "document"
+            media_label = "Image Document"
         elif message.text and _is_valid_url(message.text.strip()):
             photo_ref = message.text.strip()
             media_label = "Image URL"
 
         if not photo_ref:
-            await message.reply("<b>✕ sᴇɴᴅ ᴀ ᴘʜᴏᴛᴏ ᴏʀ ᴀ ᴠᴀʟɪᴅ ɪᴍᴀɢᴇ ᴜʀʟ.</b>")
+            await message.reply("<b>✕ sᴇɴᴅ ᴀ ᴘʜᴏᴛᴏ, ɪᴍᴀɢᴇ ᴅᴏᴄᴜᴍᴇɴᴛ, ᴏʀ ᴠᴀʟɪᴅ ɪᴍᴀɢᴇ ᴜʀʟ.</b>")
             return
 
-        session["pending"] = {"action": "banner", "photo": photo_ref}
+        session["pending"] = {"action": "banner", "photo": photo_ref, "media_type": media_type}
         session["state"] = "confirm_apply"
 
+        target_info = (
+            "› <b>ᴍᴏᴅᴇ :</b> ɴᴇᴡ ᴅʀᴀꜰᴛ\n"
+            if session.get("mode") == "draft"
+            else f"› <b>ᴄʜᴀɴɴᴇʟ :</b> {html.escape(session['chat_title'])}\n› <b>ᴘᴏsᴛ ɪᴅ :</b> <code>{session['msg_id']}</code>\n"
+        )
         confirm_text = (
             "<b>◎ ᴄᴏɴꜰɪʀᴍ ʙᴀɴɴᴇʀ ᴜᴘᴅᴀᴛᴇ</b>\n\n"
             "<blockquote>"
-            f"› <b>ᴄʜᴀɴɴᴇʟ :</b> {html.escape(session['chat_title'])}\n"
-            f"› <b>ᴘᴏsᴛ ɪᴅ :</b> <code>{session['msg_id']}</code>\n"
+            f"{target_info}"
             f"› <b>sᴏᴜʀᴄᴇ :</b> {media_label}"
             "</blockquote>"
         )

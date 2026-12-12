@@ -198,6 +198,7 @@ class Bot(Client):
         try:
             user_commands = [
                 BotCommand("start", "↻ sᴛᴀʀᴛ ᴛʜᴇ ʙᴏᴛ"),
+                BotCommand("newpost", "✦ ᴄʀᴇᴀᴛᴇ ɴᴇᴡ ᴘᴏsᴛ"),
                 BotCommand("edit", "◈ ᴇᴅɪᴛ ᴄʜᴀɴɴᴇʟ ᴘᴏsᴛ"),
                 BotCommand("cancel", "✕ ᴄᴀɴᴄᴇʟ ᴇᴅɪᴛᴏʀ"),
             ]
